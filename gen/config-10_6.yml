@@ -18,17 +18,59 @@
 # AOD -> miniAOD -> nanoAOD processing): the TrackingTools/MagneticField/
 # RecoVertex transient-track machinery, the CommonTools utilities, the
 # CORAL-free CondFormats payload classes with their EventSetup records,
-# FWLite, and the DataFormats/NanoAOD flat tables. CondCore itself (real
-# conditions access) is still out: it needs the CORAL external.
+# FWLite, and the DataFormats/NanoAOD flat tables. CondCore (conditions DB
+# access through the CORAL external, SQLite backend) is included.
+#
+# Tracker local reco: the SiPixel/SiStrip clusterizers and rec-hit converters
+# with the ES machinery they sit on — TrackerGeometry built from the DDD XML
+# geometry (DetectorDescription + XMLIdealGeometryESSource + the tracker
+# geometry data files), tracker cabling/quality/gain/noise ES producers
+# (CalibTracker, incl. the fake/from-parameters conditions sources), and the
+# uniform + volume-based magnetic field engines. The Shallow* calibration-
+# ntuple producers of CalibTracker/SiStripCommon are pruned at prepare time
+# (they would pull in SimTracker truth-matching and the muon geometries).
+#
+# Calorimeter local reco: the Ecal uncalibrated/calibrated rec-hit
+# producers, the Hcal reconstructors and the calo-tower creator, with the
+# calo geometry builders (CaloEventSetup, EcalAlgo, HcalTowerAlgo + the
+# Ecal/Hcal/HGCal XML data) and the standalone conditions providers
+# (EcalTrivialConditionRetriever, HcalHardcodeCalibrations). Several stale
+# or optional dependencies are pruned at prepare time, see
+# prepare_sources.py.
 bins:
   - FWCore/Framework
   - FWCore/PluginManager
   # edmFileUtil (needed by edmDumpEventContent), edmProvDump, edmCopyUtil
   - IOPool/Common
 subsystems:
+    CalibCalorimetry:
+        # EcalTPGTools' plugins are Oracle-based DB writers; the library
+        # (EcalTPGScale, used by the Ecal dead-channel recovery) is fine
+        no_plugins:
+          - EcalTPGTools
+        whitelist:
+          - EcalLaserAnalyzer
+          - EcalLaserCorrection
+          - EcalTPGTools
+          - EcalTrivialCondModules
+          - HcalAlgos
+          - HcalPlugins
+    CalibMuon:
+        whitelist:
+          - CSCCalibration
+          - DTDigiSync
+    CalibFormats:
+        whitelist:
+          - CaloObjects
+          - HcalObjects
+          - SiPixelObjects
+          - SiStripObjects
     CalibTracker:
         whitelist:
           - Records
+          - SiPixelESProducers
+          - SiStripCommon
+          - SiStripESProducers
     CommonTools:
         # no_plugins: MVAUtils' only plugin is a conditions-DB writer that
         # would pull in CondCore and the CORAL externals
@@ -37,7 +79,14 @@ subsystems:
           - CandUtils
           - MVAUtils
           - Statistics
+          - UtilAlgos
           - Utils
+    Configuration:
+        # python-only packages: the era/process modifiers that many standard
+        # cfi files import
+        whitelist:
+          - Eras
+          - ProcessModifiers
     CondCore:
         whitelist:
           - BeamSpotPlugins
@@ -51,20 +100,32 @@ subsystems:
           - AlignmentRecord
           - BTauObjects
           - BeamSpotObjects
+          - CSCObjects
           - Common
+          - DTObjects
           - DataRecord
+          - GEMObjects
+          - ESObjects
           - EcalObjects
           - EgammaObjects
           - External
+          - GeometryObjects
+          - HcalObjects
           - L1TObjects
           - PhysicsToolsObjects
+          - RPCObjects
+          - RunInfo
           - Serialization
+          - SiPixelObjects
+          - SiPixelTransient
+          - SiStripObjects
     DataFormats:
         no_plugins: true
         whitelist:
           - BTauReco
           - BeamSpot
           - CLHEP
+          - CSCDigi
           - CSCRecHit
           # CTPPS + forward protons + L1 stage-2 trigger blocks: present in
           # every UL2016 miniAOD event record
@@ -89,12 +150,14 @@ subsystems:
           - FWLite
           - FTLRecHit
           - ForwardDetId
+          - GEMDigi
           - GEMRecHit
           - GeometryCommonDetAlgo
           - GeometrySurface
           - GeometryVector
           - GsfTrackReco
           - HLTReco
+          - HcalCalibObjects
           - HcalDetId
           - HcalDigi
           # referenced by HLTReco's TriggerRefsCollections dictionary
@@ -124,6 +187,8 @@ subsystems:
           - Phase2TrackerDigi
           - ProtonReco
           - Provenance
+          - RPCDigi
+          - RPCRecHit
           - RecoCandidate
           - Scalers
           # not in the strict BuildFile closure, but the TrackerRecHit2D
@@ -131,7 +196,9 @@ subsystems:
           # otherwise)
           - SiPixelCluster
           - SiPixelDetId
+          - SiPixelDigi
           - SiStripCluster
+          - SiStripCommon
           - SiStripDetId
           # SiStripCluster's header reaches the strip digi headers
           - SiStripDigi
@@ -147,6 +214,13 @@ subsystems:
           - TrajectoryState
           - VertexReco
           - WrappedStdDictionaries
+    DetectorDescription:
+        whitelist:
+          - Core
+          - Parser
+    EventFilter:
+        whitelist:
+          - SiStripRawToDigi
     FWCore:
         whitelist:
           - Catalog
@@ -170,10 +244,45 @@ subsystems:
           - Version
     Geometry:
         whitelist:
+          - CMSCommonData
+          - CSCGeometry
+          - CSCGeometryBuilder
+          - CaloEventSetup
           - CaloGeometry
+          - CaloTopology
           - CommonDetUnit
+          - CommonTopologies
+          - DTGeometry
+          - DTGeometryBuilder
+          - EcalAlgo
+          - EcalCommonData
           - EcalMapping
+          # data-only: the ReadOutName spec-pars the Ecal geometry loader
+          # filters on (ecalsens.xml)
+          - EcalSimData
+          - ForwardGeometry
+          - GEMGeometry
+          - GEMGeometryBuilder
+          - HGCalCommonData
+          - HGCalGeometry
+          - HcalAlgo
+          - HcalCommonData
+          - HcalEventSetup
+          - HcalTowerAlgo
+          # data-only: the muon chamber XML + numbering constants and the
+          # sens spec-pars the geometry builders filter on
+          - MuonCommonData
+          - MuonNumbering
+          - MuonSimData
+          - RPCGeometry
+          - RPCGeometryBuilder
           - Records
+          - TrackerCommonData
+          - TrackerGeometryBuilder
+          - TrackerNumberingBuilder
+    GeometryReaders:
+        whitelist:
+          - XMLIdealGeometryESSource
     IOPool:
         whitelist:
           - Common
@@ -184,25 +293,62 @@ subsystems:
     MagneticField:
         whitelist:
           - Engine
+          - Layers
           - Records
+          - UniformEngine
+          - VolumeBasedEngine
+          - VolumeGeometry
     PhysicsTools:
         whitelist:
           # python-only package: cmstools & friends, imported by
           # edmDumpEventContent
           - PythonAnalysis
+    RecoLocalCalo:
+        whitelist:
+          - CaloTowersCreator
+          - EcalDeadChannelRecoveryAlgos
+          - EcalRecAlgos
+          - EcalRecProducers
+          - HcalRecAlgos
+          - HcalRecProducers
+    RecoLocalMuon:
+        whitelist:
+          - CSCRecHitD
+          - CSCSegment
+          - DTRecHit
+          - DTSegment
+          - GEMRecHit
+          - GEMSegment
+          - RPCRecHit
     RecoLocalTracker:
         whitelist:
+          - ClusterParameterEstimator
           - Records
+          - SiPixelClusterizer
+          - SiPixelRecHits
+          - SiStripClusterizer
+          - SiStripRecHitConverter
+          - SiStripZeroSuppression
     RecoVertex:
         whitelist:
           - VertexPrimitives
           - VertexTools
+    SimCalorimetry:
+        # EB/EE pulse shapes for the Ecal uncalibrated-rec-hit workers
+        whitelist:
+          - CaloSimAlgos
+          - EcalSimAlgos
     SimDataFormats:
         whitelist:
+          - CaloHit
+          - EncodedEventId
           - GeneratorProducts
           - JetMatching
           - PileupSummaryInfo
           - RandomEngine
+    SimGeneral:
+        whitelist:
+          - NoiseGenerators
     TrackingTools:
         whitelist:
           - AnalyticalJacobians
@@ -213,6 +359,7 @@ subsystems:
           - TrajectoryParametrization
           - TrajectoryState
           - TransientTrack
+          - TransientTrackingRecHit
     Utilities:
         whitelist:
           - StorageFactory
