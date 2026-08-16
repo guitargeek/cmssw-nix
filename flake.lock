@@ -85,6 +85,23 @@
         "type": "github"
       }
     },
+    "dd4hep-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1737992138,
+        "narHash": "sha256-6TnZ0iFAjdzpWFwn1TkGal8J6xwowPr27NcnlA28gGA=",
+        "owner": "AIDASoft",
+        "repo": "DD4hep",
+        "rev": "0aafe1c25ab1c834482f109f08a91441510af66a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "AIDASoft",
+        "ref": "v01-31",
+        "repo": "DD4hep",
+        "type": "github"
+      }
+    },
     "ecal-deadchannel-data": {
       "flake": false,
       "locked": {
@@ -134,6 +151,22 @@
         "type": "github"
       }
     },
+    "hls-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1552953799,
+        "narHash": "sha256-jtHn7qFQZUMgE9RIEXWWlCv37NJHaMomdRdHXVycXcI=",
+        "owner": "Xilinx",
+        "repo": "HLS_arbitrary_Precision_Types",
+        "rev": "200a9aecaadf471592558540dc5a88256cbf880f",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Xilinx",
+        "repo": "HLS_arbitrary_Precision_Types",
+        "type": "github"
+      }
+    },
     "lwtnn-src": {
       "flake": false,
       "locked": {
@@ -148,6 +181,22 @@
         "owner": "lwtnn",
         "ref": "v2.9",
         "repo": "lwtnn",
+        "type": "github"
+      }
+    },
+    "magfield-data": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1656513523,
+        "narHash": "sha256-DBjQFiaBVzL/CZ5zpOIeuUxCdqr270UajwvrxAixv8A=",
+        "owner": "cms-data",
+        "repo": "MagneticField-Interpolation",
+        "rev": "d26df47beb8fbfcf28b9693a14b9bcba3a2a60bc",
+        "type": "github"
+      },
+      "original": {
+        "owner": "cms-data",
+        "repo": "MagneticField-Interpolation",
         "type": "github"
       }
     },
@@ -190,10 +239,13 @@
         "cmssw-10_6-src": "cmssw-10_6-src",
         "cmssw-src": "cmssw-src",
         "coral-src": "coral-src",
+        "dd4hep-src": "dd4hep-src",
         "ecal-deadchannel-data": "ecal-deadchannel-data",
         "ecal-trivialcond-data": "ecal-trivialcond-data",
         "heppdt-src": "heppdt-src",
+        "hls-src": "hls-src",
         "lwtnn-src": "lwtnn-src",
+        "magfield-data": "magfield-data",
         "nixpkgs": "nixpkgs",
         "nixpkgs-2205": "nixpkgs-2205",
         "vdt-src": "vdt-src"

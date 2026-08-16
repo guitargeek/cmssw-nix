@@ -46,6 +46,20 @@
 , heppdt ? null
 , lwtnn ? null
 , openblas ? null
+# DD4hep: the 20_1-era geometry packages build on it
+, dd4hep ? null
+# Xilinx ap_int/ap_fixed headers (20_1 L1 trigger data formats) and Geant4
+# (the HGCal geometry constants use G4 units)
+, hls ? null
+, geant4 ? null
+# HDF5: the 20_1 EcalTrivialConditionRetriever reads its pulse shapes from it
+, hdf5 ? null
+# HepMC 3: the 20_1 generator products carry both the HepMC 2 and 3 formats
+, hepmc3 ? null
+# ML inference externals used by the 20_1 reconstruction: ONNXRuntime (e/gamma
+# identification, particle flow) and XGBoost (photon identification)
+, onnxruntime ? null
+, xgboost ? null
 # CORAL (pkgs/coral.nix), needed by CondCore
 , coral ? null
 # libcurl, used by the 20_1-era CondCore/CondDB (WebUtils)
@@ -105,6 +119,13 @@ stdenv.mkDerivation {
     ++ lib.optional (heppdt != null) heppdt
     ++ lib.optional (lwtnn != null) lwtnn
     ++ lib.optional (openblas != null) openblas
+    ++ lib.optional (dd4hep != null) dd4hep
+    ++ lib.optional (hls != null) hls
+    ++ lib.optional (geant4 != null) geant4
+    ++ lib.optional (hdf5 != null) hdf5
+    ++ lib.optional (hepmc3 != null) hepmc3
+    ++ lib.optionals (onnxruntime != null) [ onnxruntime onnxruntime.dev ]
+    ++ lib.optional (xgboost != null) xgboost
     ++ lib.optional (coral != null) coral
     ++ lib.optional (curl != null) curl;
 
@@ -177,6 +198,13 @@ stdenv.mkDerivation {
       ${lib.optionalString (heppdt != null) "-DCMSSW_WITH_HEPPDT=ON"} \
       ${lib.optionalString (lwtnn != null) "-DCMSSW_WITH_LWTNN=ON"} \
       ${lib.optionalString (openblas != null) "-DCMSSW_WITH_OPENBLAS=ON"} \
+      ${lib.optionalString (dd4hep != null) "-DCMSSW_WITH_DD4HEP=ON"} \
+      ${lib.optionalString (hls != null) "-DCMSSW_WITH_HLS=ON"} \
+      ${lib.optionalString (geant4 != null) "-DCMSSW_WITH_GEANT4=ON"} \
+      ${lib.optionalString (hdf5 != null) "-DCMSSW_WITH_HDF5=ON"} \
+      ${lib.optionalString (hepmc3 != null) "-DCMSSW_WITH_HEPMC3=ON"} \
+      ${lib.optionalString (onnxruntime != null) "-DCMSSW_WITH_ONNXRUNTIME=ON"} \
+      ${lib.optionalString (xgboost != null) "-DCMSSW_WITH_XGBOOST=ON"} \
       ${lib.optionalString (coral != null) "-DCMSSW_WITH_CORAL=ON"} \
       ${lib.optionalString (curl != null) "-DCMSSW_WITH_CURL=ON"} \
       -DCMSSW_VERSION=${version} \
@@ -239,9 +267,13 @@ stdenv.mkDerivation {
           [ -f "$so" ] || continue
           tmp=$(mktemp -d)
           ( cd $tmp && $out/bin/edmWriteConfigs -p "$so" > /dev/null 2>&1 ) || true
-          if ls $tmp/*_cfi.py > /dev/null 2>&1; then
+          # Everything it writes is needed, not only the *_cfi.py: modern
+          # modules get a <ModuleType>.py builder next to the <label>_cfi.py,
+          # and the cfi imports it. Dropping those makes the generated cfi
+          # unimportable (ModuleNotFoundError at cmsRun time).
+          if ls $tmp/*.py > /dev/null 2>&1; then
             mkdir -p $out/src/$pkg/python
-            for f in $tmp/*_cfi.py; do
+            for f in $tmp/*.py; do
               # handwritten files win over generated ones
               [ -e $out/src/$pkg/python/$(basename $f) ] || cp $f $out/src/$pkg/python/
             done

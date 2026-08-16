@@ -334,17 +334,23 @@ for root, dirs, files in os.walk("cmssw/Geometry"):
 # library. Drop them.
 for root, dirs, files in os.walk("cmssw/Geometry"):
     if "BuildFile.xml" in files and root.endswith("plugins"):
+        # only the Fireworks geometry-validation plugins: the DD4hep code
+        # paths are pruned by name/flag below, and where dd4hep is available
+        # (20_1) the regular ES-producer stanzas that use it must be kept
         edit(os.path.join(root, "BuildFile.xml"), lambda xml: re.sub(
-            r'<library[^>]*>(?:(?!</library>).)*name="(?:Fireworks/Core|'
-            r'DetectorDescription/DDCMS|dd4hep)"(?:(?!</library>).)*</library>\n?',
+            r'<library[^>]*>(?:(?!</library>).)*name="Fireworks/Core"'
+            r'(?:(?!</library>).)*</library>\n?',
             "", xml, flags=re.DOTALL))
         # ... and the DD4hep test plugins, which use the DDCMS classes
         # without declaring the dependency
         edit(os.path.join(root, "BuildFile.xml"), lambda xml: re.sub(
             r'<library[^>]*name="DD4hep_[^"]*"[^>]*>(?:(?!</library>).)*</library>\n?',
             "", xml, flags=re.DOTALL))
-for f in glob.glob("cmssw/Geometry/MuonNumbering/src/DD4hep_*.cc"):
-    os.remove(f)
+# (only where dd4hep is unavailable: in the 20_1 era these files carry the
+# real cms::MuonNumbering implementation, not an optional second path)
+if release_cycle < (11, 0):
+    for f in glob.glob("cmssw/Geometry/MuonNumbering/src/DD4hep_*.cc"):
+        os.remove(f)
 
 # RecoLocalMuon/RPCRecHit mixes the rec-hit producer with the RPC-efficiency
 # extrapolation tools (RPCPointProducer and the track/segment-to-RPC
@@ -396,12 +402,13 @@ if os.path.isdir(path):
 
 # RecoTracker/DeDx: the only HLTrigger/HLTcore user is the HLT filter
 # plugin - drop it and the dependency.
-path = "cmssw/RecoTracker/DeDx/BuildFile.xml"
-if os.path.exists(path):
-    edit(path, lambda xml: re.sub(
-        r'<use\s+name="HLTrigger/HLTcore"\s*/>\n?', "", xml))
-    for f in glob.glob("cmssw/RecoTracker/DeDx/plugins/HLTDeDxFilter.*"):
-        os.remove(f)
+for path in ["cmssw/RecoTracker/DeDx/BuildFile.xml",
+             "cmssw/RecoTracker/DeDx/plugins/BuildFile.xml"]:
+    if os.path.exists(path):
+        edit(path, lambda xml: re.sub(
+            r'<use\s+name="HLTrigger/HLTcore"\s*/>\n?', "", xml))
+for f in glob.glob("cmssw/RecoTracker/DeDx/plugins/HLTDeDxFilter.*"):
+    os.remove(f)
 
 # Several libraries reference edm::HepMCProduct's type info (through the
 # GenParticle/GenJet template helpers) without declaring the library that
@@ -420,6 +427,46 @@ if os.path.exists(path):
          xml if "TrackingTools/TransientTrack" in xml
          else '<use   name="TrackingTools/TransientTrack"/>\n' + xml)
 
+# the trivial Ecal conditions source writes IOVs through cond::Iov_t but
+# (in the 20_1 layout) does not declare the CondCore dependency
+path = "cmssw/CalibCalorimetry/EcalTrivialCondModules/BuildFile.xml"
+if os.path.exists(path):
+    edit(path, lambda xml:
+         xml if "CondCore/CondDB" in xml
+         else ('<use   name="CondCore/CondDB"/>\n'
+               '<use   name="CondCore/DBOutputService"/>\n'
+               '<use   name="CondFormats/Alignment"/>\n' + xml))
+
+# --- L1 trigger menu payloads without the utm external (all versions) ------
+# CondFormats/L1TObjects carries the L1TUtm* trigger-menu classes, which wrap
+# the CMS utm library. Nothing in the reconstruction reads them, and they are
+# self-contained (their EventSetup records live in their own files), so drop
+# them together with the dependency.
+l1t = "cmssw/CondFormats/L1TObjects"
+if os.path.isdir(l1t) and os.path.exists(l1t + "/BuildFile.xml"):
+    with open(l1t + "/BuildFile.xml", encoding="latin-1") as f:
+        if "utm" in f.read():
+            for pat in [l1t + "/interface/*L1TUtm*", l1t + "/src/*L1TUtm*",
+                        "cmssw/CondFormats/DataRecord/interface/*L1TUtm*",
+                        "cmssw/CondFormats/DataRecord/src/*L1TUtm*"]:
+                for f2 in glob.glob(pat):
+                    os.remove(f2)
+            edit(l1t + "/BuildFile.xml", lambda xml: re.sub(
+                r'<use\s+name="utm"\s*/>\n?', "", xml))
+            # drop their dictionary entries and headers
+            for base, names in [(l1t + "/src", ["classes.h", "classes_def.xml"])]:
+                for n in names:
+                    p = os.path.join(base, n)
+                    if not os.path.exists(p):
+                        continue
+                    if n.endswith(".xml"):
+                        edit(p, lambda xml: re.sub(
+                            r'[ \t]*<class[^>]*name\s*=\s*"[^"]*L1TUtm[^"]*"'
+                            r'(?:[^>]*/>|[^>]*>.*?</class>)\n?', "", xml, flags=re.DOTALL))
+                    else:
+                        edit(p, lambda src: "\n".join(
+                            l for l in src.split("\n") if "L1TUtm" not in l))
+
 # SiPixelQualityESProducer dereferences the DetVOff payload even when the
 # SiPixelDetVOffRcd is not in its merge list (running without a conditions
 # DB there is nothing to provide it from).
@@ -428,6 +475,129 @@ if os.path.exists(path):
     edit(path, lambda src: src.replace(
         "dbptr->add(Voff.product());",
         "if (Voff.isValid())\n    dbptr->add(Voff.product());"))
+
+# --- e/gamma & tau without TensorFlow / Triton (all versions) ---------------
+# ONNXRuntime and XGBoost are packaged, but the TensorFlow C++ API and the
+# Triton inference client are not. Their consumers are a handful of isolated
+# files: the DeepSC supercluster clustering, the DeepTau discriminators, the
+# DNN muon seeder, and the SONIC (remote-inference) producers.
+def drop_tool_deps(path, deps):
+    if not os.path.exists(path):
+        return
+    edit(path, lambda xml: re.sub(
+        r'<use\s+name="(?:' + "|".join(re.escape(d) for d in deps) + r')"\s*/>\n?',
+        "", xml))
+
+
+TF_TRITON_DEPS = ["PhysicsTools/TensorFlow", "HeterogeneousCore/SonicTriton",
+                  "HeterogeneousCore/SonicCore", "tensorflow-cc",
+                  "triton-inference-client"]
+
+# the DeepSC clustering: its graph classes live in EgammaCoreTools and are
+# used from one method of the supercluster algorithm
+ecore = "cmssw/RecoEcal/EgammaCoreTools"
+if os.path.exists(ecore + "/interface/EcalClustersGraph.h"):
+    for pat in ["/interface/EcalClustersGraph.*", "/src/EcalClustersGraph.*",
+                "/interface/DeepSCGraphEvaluation.*", "/src/DeepSCGraphEvaluation.*"]:
+        for f in glob.glob(ecore + pat):
+            os.remove(f)
+    drop_tool_deps(ecore + "/BuildFile.xml", TF_TRITON_DEPS)
+
+    # the producer cache holds the DeepSC graph evaluator; keep its interface
+    # (the supercluster producer uses it as its GlobalCache) but refuse the
+    # DeepSC clustering mode instead of pulling in TensorFlow
+    with open(ecore + "/interface/SCProducerCache.h", "w") as f:
+        f.write("""#ifndef RecoEcal_EgammaCoreTools_SCProducerCache_h
+#define RecoEcal_EgammaCoreTools_SCProducerCache_h
+
+#include "FWCore/ParameterSet/interface/ParameterSet.h"
+#include "FWCore/Utilities/interface/Exception.h"
+
+#include <string>
+
+namespace reco {
+
+  // The DeepSC clustering needs the TensorFlow C++ API, which is not part of
+  // this build. The cache type is kept (the supercluster producer declares it
+  // as its GlobalCache) but the DeepSC mode is refused.
+  class SCProducerCache {
+  public:
+    SCProducerCache(const edm::ParameterSet& conf) {
+      if (conf.getParameter<std::string>("ClusteringType") == "DeepSC")
+        throw cms::Exception("Unsupported")
+            << "the DeepSC clustering needs the TensorFlow C++ API, "
+            << "which is not part of this build";
+    }
+  };
+
+}  // namespace reco
+
+#endif
+""")
+
+    path = "cmssw/RecoEcal/EgammaClusterAlgos/interface/PFECALSuperClusterAlgo.h"
+    if os.path.exists(path):
+        edit(path, lambda src: "\n".join(
+            l for l in src.split("\n")
+            if "EcalClustersGraph.h" not in l and "buildAllSuperClustersDeepSC" not in l))
+    path = "cmssw/RecoEcal/EgammaClusterAlgos/src/PFECALSuperClusterAlgo.cc"
+    if os.path.exists(path):
+        def fix_pfecal(src):
+            src = src.replace(
+                '#include "RecoEcal/EgammaCoreTools/interface/EcalClustersGraph.h"\n', "")
+            # the DeepSC branch of the clustering entry point
+            src = re.sub(r'\n\s*else if \(_clustype == PFECALSuperClusterAlgo::kDeepSC\)\n'
+                         r'\s*buildAllSuperClustersDeepSC\([^;]*\);',
+                         '\n  else if (_clustype == PFECALSuperClusterAlgo::kDeepSC)\n'
+                         '    throw cms::Exception("Unsupported")\n'
+                         '        << "the DeepSC clustering needs the TensorFlow C++ API, '
+                         'which is not part of this build";', src)
+            # ... and its implementation
+            src = re.sub(r'void PFECALSuperClusterAlgo::buildAllSuperClustersDeepSC\(.*?\n\}\n',
+                         "", src, flags=re.DOTALL)
+            return src
+        edit(path, fix_pfecal)
+
+# SONIC (Triton) producers and the DNN-based tau/muon modules
+for path, patterns in [
+    ("cmssw/RecoEcal/EgammaClusterAlgos", ["/interface/SCEnergyCorrectorDRN.*",
+                                           "/src/SCEnergyCorrectorDRN.*"]),
+    ("cmssw/RecoEcal/EgammaClusterProducers", ["/src/SCEnergyCorrectorDRNProducer.*"]),
+    ("cmssw/RecoEgamma/EgammaTools", ["/plugins/DRNCorrectionProducerT.*"]),
+    ("cmssw/RecoTauTag/RecoTau", ["/plugins/DeepTauId*.cc", "/interface/DeepTauId*.h",
+                                  "/interface/DeepTauScaling.h"]),
+    ("cmssw/RecoMuon/TrackerSeedGenerator", ["/plugins/TSGForOIDNN.*"]),
+]:
+    if not os.path.isdir(path):
+        continue
+    for pat in patterns:
+        for f in glob.glob(path + pat):
+            os.remove(f)
+    for bf in [path + "/BuildFile.xml", path + "/plugins/BuildFile.xml"]:
+        drop_tool_deps(bf, TF_TRITON_DEPS)
+# the DNN muon seeder was the only user of the phase-2 track-trigger
+# associations (which need the conifer external)
+drop_tool_deps("cmssw/RecoMuon/TrackerSeedGenerator/BuildFile.xml",
+               ["SimTracker/TrackTriggerAssociation"])
+drop_tool_deps("cmssw/RecoMuon/TrackerSeedGenerator/plugins/BuildFile.xml",
+               ["SimTracker/TrackTriggerAssociation"])
+
+# --- no alpaka backend variants (all versions) ------------------------------
+# Libraries flagged ALPAKA_BACKENDS are built once per accelerator backend by
+# scram, each with its own ALPAKA_ACC_* defines and namespace. We build the
+# host code only, so drop those stanzas (their sources live in alpaka/
+# subdirectories, which the generator already keeps out of the plain globs).
+for root, dirs, files in os.walk("cmssw"):
+    if "BuildFile.xml" not in files:
+        continue
+    path = os.path.join(root, "BuildFile.xml")
+    with open(path, encoding="latin-1") as f:
+        xml = f.read()
+    if "ALPAKA_BACKENDS" not in xml:
+        continue
+    edit(path, lambda x: re.sub(
+        r'<library[^>]*>(?:(?!</library>).)*ALPAKA_BACKENDS(?:(?!</library>).)*</library>\n?',
+        "", x, flags=re.DOTALL))
 
 # A couple of plugins BuildFiles (DetectorDescription/Core, Geometry/
 # EcalCommonData) place the EDM_PLUGIN flag *outside* the <library> element;

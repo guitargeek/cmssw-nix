@@ -8,7 +8,13 @@ if(NOT DEFINED ENV{CMSSW_BASE})
 endif()
 set(CMSSW_BASE $ENV{CMSSW_BASE})
 
-set(CMAKE_CXX_STANDARD 17)
+# Match the C++ standard CMSSW was built with (C++20 for modern releases,
+# C++17 for the 10_6 era).
+if($ENV{CMSSW_VERSION} MATCHES "CMSSW_10_")
+  set(CMAKE_CXX_STANDARD 17)
+else()
+  set(CMAKE_CXX_STANDARD 20)
+endif()
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include_directories(${CMSSW_BASE}/src)
@@ -22,6 +28,14 @@ file(GLOB PLUGIN_FILES plugins/*.cc)
 add_library(TrackerLocalRecoTestPlugins SHARED ${PLUGIN_FILES})
 set_target_properties(TrackerLocalRecoTestPlugins PROPERTIES PREFIX "plugin")
 
+# Geometry/CommonDetUnit was merged away after the 10_6 era; link it only
+# where it exists.
+find_library(GEOMETRY_COMMONDETUNIT NAMES GeometryCommonDetUnit
+             PATHS ${CMSSW_BASE}/lib NO_DEFAULT_PATH)
+if(NOT GEOMETRY_COMMONDETUNIT)
+  set(GEOMETRY_COMMONDETUNIT "")
+endif()
+
 target_link_libraries(TrackerLocalRecoTestPlugins
   FWCoreFramework
   FWCoreUtilities
@@ -33,7 +47,8 @@ target_link_libraries(TrackerLocalRecoTestPlugins
   DataFormatsSiStripCluster
   DataFormatsTrackerRecHit2D
   GeometryTrackerGeometryBuilder
-  GeometryCommonDetUnit
+  GeometryCommonTopologies
+  ${GEOMETRY_COMMONDETUNIT}
   GeometryRecords
   ROOT::Core
   ${TBB_LIBS}

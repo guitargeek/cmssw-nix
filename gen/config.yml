@@ -1,10 +1,65 @@
 # Packages to build: the transitive closure needed for cmsRun + ROOT-file
 # input/output (PoolSource / PoolOutputModule) + the electron data formats used
 # by the MyAnalyzer example.
+#
+# Extended to the scope of the 10_6 configuration: the full local and
+# high-level reconstruction chain. Left out are the 20_1-era packages that
+# need inference externals we do not build (TensorFlow, ONNXRuntime,
+# XGBoost, PyTorch, Triton, hls4ml) and the trigger/simulation subsystems.
 bins:
   - FWCore/Framework
   - FWCore/PluginManager
+  - FWCore/ParameterSet
+  - IOPool/Common
 subsystems:
+    CalibCalorimetry:
+        no_plugins:
+          - EcalTPGTools
+        whitelist:
+          - CaloMiscalibTools
+          - CastorCalib
+          - EcalLaserAnalyzer
+          - EcalLaserCorrection
+          - EcalTPGTools
+          - EcalTrivialCondModules
+          - HcalAlgos
+          - HcalPlugins
+    CalibFormats:
+        whitelist:
+          - CaloObjects
+          - CastorObjects
+          - HcalObjects
+          - SiPixelObjects
+          - SiStripObjects
+    CalibMuon:
+        whitelist:
+          - CSCCalibration
+          - DTDigiSync
+    CalibTracker:
+        no_plugins:
+          - SiStripCommon
+        whitelist:
+          - Records
+          - SiPixelESProducers
+          - SiStripCommon
+          - SiStripESProducers
+          - StandaloneTrackerTopology
+    Calibration:
+        whitelist:
+          - Tools
+    CommonTools:
+        whitelist:
+          - BaseParticlePropagator
+          - CandAlgos
+          - CandUtils
+          - Clustering1D
+          - Egamma
+          - MVAUtils
+          - ParticleFlow
+          - RecoAlgos
+          - Statistics
+          - UtilAlgos
+          - Utils
     CondCore:
         whitelist:
           - BeamSpotPlugins
@@ -12,69 +67,179 @@ subsystems:
           - DBOutputService
           - ESSources
           - PluginSystem
+          - PopCon
     CondFormats:
         whitelist:
+          - Alignment
           - AlignmentRecord
+          - BTauObjects
           - BeamSpotObjects
+          - CSCObjects
+          - Calibration
+          - CastorObjects
           - Common
+          - DTObjects
           - DataRecord
+          - ESObjects
+          - EcalObjects
+          - EgammaObjects
+          - External
+          - GBRForest
+          - GEMObjects
+          - GeometryObjects
+          - HGCalObjects
+          - HIObjects
+          - HLTObjects
+          - HcalObjects
+          - JetMETObjects
+          - L1TObjects
+          - Luminosity
+          - MFObjects
+          - PCLConfig
+          - PPSObjects
+          - PhysicsToolsObjects
+          - RPCObjects
+          - RecoMuonObjects
+          - RunInfo
           - Serialization
           - SerializationHelper
+          - SiPhase2TrackerObjects
+          - SiPixelObjects
+          - SiPixelTransient
+          - SiStripObjects
+    CondTools:
+        whitelist:
+          - Hcal
+    Configuration:
+        whitelist:
+          - Eras
+          - ProcessModifiers
     DataFormats:
-        # The plugins/ dirs of DataFormats packages contain alpaka accelerator
-        # modules for the SoA formats; we don't need them on a laptop.
         no_plugins: true
         whitelist:
           - AlpakaCommon
+          - BTauReco
           - BeamSpot
           - CLHEP
+          - CSCDigi
+          - CSCRecHit
+          - CTPPSDetId
+          - CTPPSDigi
+          - CTPPSReco
           - CaloRecHit
           - CaloTowers
           - Candidate
+          - CastorReco
           - Common
+          - DTDigi
+          - DTRecHit
           - DetId
           - EcalDetId
           - EcalDigi
+          - EcalRawData
           - EcalRecHit
           - EgammaCandidates
           - EgammaReco
+          - EgammaTrackReco
+          - FEDRawData
           - FTLRecHit
+          - FWLite
           - ForwardDetId
+          - GEMDigi
+          - GEMRecHit
           - GeometryCommonDetAlgo
           - GeometrySurface
           - GeometryVector
           - GsfTrackReco
+          - HGCRecHit
+          - HGCalDigi
+          - HGCalReco
+          - HLTReco
+          - HcalCalibObjects
           - HcalDetId
+          - HcalDigi
+          - HcalIsolatedTrack
+          - HcalRecHit
+          - HepMCCandidate
+          - JetMatching
+          - JetReco
+          - L1CaloTrigger
+          - L1GlobalCaloTrigger
+          - L1GlobalMuonTrigger
+          - L1GlobalTrigger
+          - L1TCorrelator
+          - L1TGlobal
+          - L1TMuon
+          - L1TMuonPhase2
+          - L1TParticleFlow
+          - L1TrackTrigger
+          - L1Trigger
+          - Luminosity
+          - METReco
           - Math
+          - MuonData
           - MuonDetId
+          - MuonReco
+          - MuonSeed
+          - NanoAOD
+          - OnlineMetaData
+          - ParticleFlowCandidate
+          - ParticleFlowReco
+          - PatCandidates
           - Phase2TrackerCluster
           - Phase2TrackerDigi
           - Portable
+          - ProtonReco
           - Provenance
+          - RPCDigi
+          - RPCRecHit
           - RecoCandidate
+          - Scalers
           - Scouting
           - SiPixelCluster
+          - SiPixelClusterSoA
           - SiPixelDetId
+          - SiPixelDigi
+          - SiPixelDigiSoA
+          - SiPixelRawData
           - SiStripCluster
+          - SiStripClusterSoA
+          - SiStripCommon
           - SiStripDetId
           - SiStripDigi
+          - SiStripDigiSoA
           - SoATemplate
           - StdDictionaries
+          - Streamer
+          - TauReco
           - TrackCandidate
           - TrackReco
+          - TrackSoA
           - TrackerCommon
           - TrackerRecHit2D
           - TrackingRecHit
+          - TrackingRecHitSoA
           - TrajectorySeed
           - TrajectoryState
           - TrivialSerialisation
           - VertexReco
           - WrappedStdDictionaries
+    DetectorDescription:
+        whitelist:
+          - Core
+          - DDCMS
+          - Parser
+          - RegressionTest
+    EventFilter:
+        whitelist:
+          - SiPixelRawToDigi
+          - SiStripRawToDigi
     FWCore:
         whitelist:
           - AbstractServices
           - Common
           - Concurrency
+          - FWLite
           - Framework
           - MessageLogger
           - MessageService
@@ -86,6 +251,7 @@ subsystems:
           - PythonParameterSet
           - PythonUtilities
           - Reflection
+          - SOA
           - ServiceRegistry
           - Services
           - Sources
@@ -99,23 +265,333 @@ subsystems:
           - TFileAdaptor
     Geometry:
         whitelist:
+          - CMSCommonData
+          - CSCGeometry
+          - CSCGeometryBuilder
+          - CaloEventSetup
+          - CaloGeometry
+          - CaloTopology
           - CommonTopologies
+          - DTGeometry
+          - DTGeometryBuilder
+          - EcalAlgo
+          - EcalCommonData
+          - EcalMapping
+          - EcalSimData
+          - ForwardGeometry
+          - GEMGeometry
+          - GEMGeometryBuilder
+          - GlobalTrackingGeometryBuilder
+          - HGCalCommonData
+          - HGCalGeometry
+          - HGCalTBCommonData
+          - HcalAlgo
+          - HcalCommonData
+          - HcalEventSetup
+          - HcalTowerAlgo
+          - MTDCommonData
+          - MTDGeometryBuilder
+          - MTDNumberingBuilder
+          - MuonCommonData
+          - MuonNumbering
+          - MuonSimData
+          - RPCGeometry
+          - RPCGeometryBuilder
           - Records
+          - TrackerCommonData
+          - TrackerGeometryBuilder
+          - TrackerNumberingBuilder
+          - VeryForwardGeometryBuilder
+    GeometryReaders:
+        whitelist:
+          - XMLIdealGeometryESSource
     HeterogeneousCore:
         no_plugins: true
         whitelist:
+          - AlpakaCore
           - AlpakaInterface
+          - SonicCore
           - TrivialSerialisation
+    IOMC:
+        whitelist:
+          - RandomEngine
     IOPool:
         whitelist:
           - Common
           - Input
           - Output
           - Provenance
+    JetMETCorrections:
+        whitelist:
+          - Algorithms
+          - JetCorrector
+          - JetVertexAssociation
+          - MinBias
+          - Modules
+          - Objects
+          - TauJet
+          - Type1MET
+    MagneticField:
+        whitelist:
+          - Engine
+          - GeomBuilder
+          - Interpolation
+          - Layers
+          - ParametrizedEngine
+          - Records
+          - UniformEngine
+          - VolumeBasedEngine
+          - VolumeGeometry
+    Mixing:
+        whitelist:
+          - Base
+    PhysicsTools:
+        whitelist:
+          - FWLite
+          - HepMCCandAlgos
+          - IsolationAlgos
+          - IsolationUtils
+          - JetMCUtils
+          - MVAComputer
+          - ONNXRuntime
+          - PythonAnalysis
+          - SelectorUtils
+          - Utilities
+          - XGBoost
+    RecoBTag:
+        whitelist:
+          - BTagTools
+          - CTagging
+          - Combined
+          - ImpactParameter
+          - Records
+          - SecondaryVertex
+          - SoftLepton
+          - TrackProbability
+          - XMLCalibration
+    RecoBTau:
+        whitelist:
+          - JetTagComputer
+    RecoCaloTools:
+        whitelist:
+          - Navigation
+          - Selectors
+    RecoEcal:
+        whitelist:
+          - EgammaClusterAlgos
+          - EgammaClusterProducers
+          - EgammaCoreTools
+    RecoEgamma:
+        whitelist:
+          - EgammaElectronAlgos
+          - EgammaElectronProducers
+          - EgammaHFProducers
+          - EgammaHLTProducers
+          - EgammaIsolationAlgos
+          - EgammaMCTools
+          - EgammaPhotonAlgos
+          - EgammaPhotonProducers
+          - EgammaTools
+          - ElectronIdentification
+          - PhotonIdentification
+    RecoJets:
+        whitelist:
+          - JetAlgorithms
+          - JetAssociationAlgorithms
+          - JetAssociationProducers
+          - JetPlusTracks
+          - JetProducers
+    RecoLocalCalo:
+        no_plugins:
+          - HGCalRecAlgos
+        whitelist:
+          - CaloTowersCreator
+          - EcalDeadChannelRecoveryAlgos
+          - EcalRecAlgos
+          - EcalRecProducers
+          - HGCalRecAlgos
+          - HcalRecAlgos
+          - HcalRecProducers
+    RecoLocalMuon:
+        whitelist:
+          - CSCRecHitD
+          - CSCSegment
+          - DTRecHit
+          - DTSegment
+          - GEMRecHit
+          - GEMSegment
+          - RPCRecHit
+    RecoLocalTracker:
+        whitelist:
+          - ClusterParameterEstimator
+          - Phase2TrackerRecHits
+          - Records
+          - SiPixelClusterizer
+          - SiPixelRecHits
+          - SiStripClusterizer
+          - SiStripRecHitConverter
+          - SiStripZeroSuppression
+    RecoMET:
+        no_plugins:
+          - METPUSubtraction
+        whitelist:
+          - METAlgorithms
+          - METPUSubtraction
+          - METProducers
+    RecoMTD:
+        whitelist:
+          - DetLayers
+          - MeasurementDet
+          - Records
+          - TimingTools
+          - TrackExtender
+          - TransientTrackingRecHit
+    RecoMuon:
+        whitelist:
+          - DetLayers
+          - GlobalMuonProducer
+          - GlobalTrackFinder
+          - GlobalTrackingTools
+          - L2MuonIsolationProducer
+          - L2MuonProducer
+          - L2MuonSeedGenerator
+          - L3MuonIsolationProducer
+          - L3MuonProducer
+          - L3TrackFinder
+          - MeasurementDet
+          - MuonIdentification
+          - MuonIsolation
+          - MuonIsolationProducers
+          - MuonSeedGenerator
+          - Navigation
+          - Records
+          - StandAloneMuonProducer
+          - StandAloneTrackFinder
+          - TrackerSeedGenerator
+          - TrackingTools
+          - TransientTrackingRecHit
+    RecoParticleFlow:
+        whitelist:
+          - PFClusterTools
+          - PFProducer
+          - PFTracking
+    RecoTauTag:
+        whitelist:
+          - RecoTau
+    RecoTracker:
+        no_plugins:
+          - FinalTrackSelectors
+          - TkSeedGenerator
+        whitelist:
+          - CkfPattern
+          - ConversionSeedGenerators
+          - DeDx
+          - FinalTrackSelectors
+          - GeometryESProducer
+          - MeasurementDet
+          - PixelLowPtUtilities
+          - PixelSeeding
+          - PixelTrackFitting
+          - Record
+          - SiTrackerMRHTools
+          - SpecialSeedGenerators
+          - TkDetLayers
+          - TkHitPairs
+          - TkMSParametrization
+          - TkNavigation
+          - TkSeedGenerator
+          - TkSeedingLayers
+          - TkTrackingRegions
+          - TrackProducer
+          - TransientTrackingRecHit
+    RecoVertex:
+        whitelist:
+          - AdaptiveVertexFinder
+          - AdaptiveVertexFit
+          - BeamSpotProducer
+          - ConfigurableVertexReco
+          - GaussianSumVertexFit
+          - GhostTrackFitter
+          - KalmanVertexFit
+          - KinematicFit
+          - KinematicFitPrimitives
+          - LinearizationPointFinders
+          - MultiVertexFit
+          - PrimaryVertexProducer
+          - TrimmedKalmanVertexFinder
+          - TrimmedVertexFit
+          - V0Producer
+          - VertexPrimitives
+          - VertexTools
+    SimCalorimetry:
+        whitelist:
+          - CaloSimAlgos
+          - EcalSimAlgos
+          - HcalSimAlgos
     SimDataFormats:
         whitelist:
+          - Associations
+          - CaloAnalysis
+          - CaloHit
+          - CrossingFrame
+          - DigiSimLinks
+          - EncodedEventId
+          - GeneratorProducts
+          - PileupSummaryInfo
           - RandomEngine
+          - Track
+          - TrackerDigiSimLink
+          - TrackingAnalysis
+          - TrackingHit
+          - Vertex
+    SimGeneral:
+        whitelist:
+          - HepPDTRecord
+          - MixingModule
+          - NoiseGenerators
+          - PreMixingModule
+          - TrackingAnalysis
+    SimMuon:
+        whitelist:
+          - MCTruth
+    SimTracker:
+        no_plugins:
+          - TrackAssociation
+        whitelist:
+          - Common
+          - TrackAssociation
+          - TrackerHitAssociation
+    TrackPropagation:
+        whitelist:
+          - RungeKutta
+          - SteppingHelixPropagator
+    TrackingTools:
+        whitelist:
+          - AnalyticalJacobians
+          - DetLayers
+          - GeomPropagators
+          - GsfTools
+          - GsfTracking
+          - IPTools
+          - KalmanUpdators
+          - MaterialEffects
+          - MeasurementDet
+          - PatternTools
+          - Producers
+          - RecoGeometry
+          - Records
+          - TrackAssociator
+          - TrackFitters
+          - TrackRefitter
+          - TrajectoryCleaning
+          - TrajectoryFiltering
+          - TrajectoryParametrization
+          - TrajectoryState
+          - TransientTrack
+          - TransientTrackingRecHit
     Utilities:
         whitelist:
-          # openssl EVP wrapper used by CondCore/CondDB
+          - BinningTools
+          - General
           - OpenSSL
+          - Xerces
