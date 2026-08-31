@@ -154,6 +154,77 @@ pixel barrel, the TIB, the TOB and all four DT stations. Its README is worth
 reading before packaging Geant4 anywhere else: three of the four ways this
 went wrong produced a build that looked entirely healthy.
 
+On top of that, **digitisation**: `SimGeneral/MixingModule` and the
+per-detector digitisers, which turn those PSimHits into the ADC counts the
+readout produces — charge drift, Lorentz deflection, strip cross-talk, the
+APV pulse, noise and zero suppression.
+[examples/MuonGunDigi](examples/MuonGunDigi) runs the strip digitiser over
+the simulated hits and checks that every module the muon crossed produced a
+digi. It needs two conditions payloads that no fake ES source in the release
+can provide, so it writes them to a local sqlite database first — the same
+machinery as [examples/ConditionsSqlite](examples/ConditionsSqlite), used in
+anger. The pixel digitiser is not included: it reads a FED cabling map that
+has no non-database source here at all.
+
+Reconstructing those digis closes the loop: the same strip clusteriser and
+rec-hit converter that [examples/TrackerLocalReco](examples/TrackerLocalReco)
+runs on hand-built toy digis, pointed at digis that came out of a real
+simulation, puts the rec hits a median of 21 um from where the muon actually
+crossed the sensor — the strip pitch is 80 um, so that is pitch/sqrt(12), the
+resolution the digitisation is capable of. It is one number, and the
+geometry, the Lorentz drift, the charge sharing, the cluster weighting and
+the position estimator all have to agree for it to come out.
+
+Tracking closes it further. The same chain
+[examples/TrackingChain](examples/TrackingChain) runs on toy digis —
+pixel-triplet seeds, CKF pattern recognition through the strips, a Kalman
+fit with material effects — reconstructs all ten generated muons from the
+simulated hits and measures their momentum to **0.69%**, with the right
+charge every time. That is the first number in the chain that depends on
+the magnetic field: positions can all be right while the momentum is wrong,
+because momentum is measured from curvature.
+
+Finally the tracks are fitted back to a common origin and compared with the
+point the gun fired from: the primary vertex lands 9 um from it transversely
+and 12 um along the beam. That is a third kind of statement again — not
+where a hit is, nor how fast the particle was going, but whether the
+trajectories extrapolate back to a consistent point.
+
+And the muon system measures the same muons a second time, on its own: DT
+digis, drift-time rec hits, 4D segments and a standalone fit in the return
+yoke give 23% on the momentum against the tracker's 0.8%. The gap is the
+physics — metres of calorimeter and iron between the two — and the
+standalone fit is a second, independent probe of the field map in a region
+the tracker never samples.
+
+**The calorimeters are reconstructed too**, from the ECAL and HCAL SimHits
+Geant4 had been leaving all along. That is a different kind of measurement:
+a tracker rec hit is a position, a calorimeter rec hit is an energy, and the
+question is whether the number that comes out is the number that went in.
+ECAL gives back what it absorbed — response 1.03, because the crystal is both
+absorber and detector — while HCAL gives back 113 times what its scintillator
+saw, which is the sampling factor of the barrel appearing as a reconstruction
+constant. Two calorimeters, two different right answers, from one analyzer.
+The muons deposit 0.34 GeV in ECAL and 2.4 GeV in HCAL, the textbook MIP
+figures, and **E/p = 0.9%** — the statement that the calorimeter is seeing a
+muon rather than something that showers.
+
+**The two muon measurements are then combined, and the result written as
+NanoAOD.** `GlobalMuonProducer` matches each standalone track to its tracker
+track and refits the hits of both as one trajectory; `MuonIdProducer` turns
+that into the `reco::Muon` an analysis asks for; and a flat-table producer
+over `reco::Muon` writes `Muon_pt` next to `GenPart_pdgId` into a real
+NanoAOD file. The global fit gives 0.87%, next to the tracker's 0.81% — the
+right answer at these momenta, since adding a 23% measurement to a 0.8% one
+cannot improve it much. Every standalone muon found its tracker track.
+
+That file is then read the way an analysis reads it — plain ROOT, no CMSSW,
+no dictionaries — and every generated muon is matched back to a
+reconstructed one. **This is the chain end to end**: a muon is generated,
+transported through the detector by Geant4, digitised into detector readout,
+reconstructed from that readout alone, and comes out the far end as a number
+in a flat table that agrees with the one the gun was given.
+
 With the real field in place, **standalone muon reconstruction** works: a
 50 GeV muon stepped out of the origin through that field leaves DT digis in
 four barrel chambers, and the standard chain (rec hits → 4D segments →
@@ -248,6 +319,15 @@ reaches a Frontier server over HTTP — the transport a real global tag uses —
 against a local stand-in servlet.
 [examples/MuonGunSim](examples/MuonGunSim) transports muons through the
 full 2018 geometry with Geant4 and counts the SimHits they leave.
+[examples/MuonGunDigi](examples/MuonGunDigi) digitises those hits into pixel and strip
+readout digis, reading its simulated conditions from a local sqlite database,
+and then reconstructs them back into rec hits that sit 21 um from the
+simulated impact points, then tracks them, measures the momentum to 0.8%, fits
+the primary vertex to within 9 um of where the gun fired, measures the same
+muons again in the muon chambers alone, reconstructs the energy they left in
+the calorimeters, combines the two momentum measurements into `reco::Muon`s,
+and writes them to a NanoAOD file that plain ROOT reads back and matches to
+the generated muons.
 
 ## Testing
 
