@@ -5,21 +5,23 @@ include(${CMAKE_CURRENT_LIST_DIR}/../cmake/ExampleSetup.cmake)
 file(GLOB PLUGIN_FILES plugins/*.cc)
 list(APPEND PLUGIN_FILES ${CMAKE_CURRENT_LIST_DIR}/../common/plugins/PixelLorentzAngleWriter.cc)
 
-# The nanoAOD flat table over reco::Muon needs PhysicsTools/NanoAOD, which is
-# in the 10_6 package set but not yet in the 20_1 one. Only
-# python/muon_gun_nano_cfg.py uses it, and that config is 10_6-only for the
-# same reason - so drop the plugin there rather than the whole example.
-if(NOT $ENV{CMSSW_VERSION} MATCHES "CMSSW_10_")
-  list(REMOVE_ITEM PLUGIN_FILES ${CMAKE_CURRENT_SOURCE_DIR}/plugins/RecoMuonFlatTableProducer.cc)
-endif()
-
-# The converse: PixelDetVOffWriter exists only because the 20_1
+# PixelDetVOffWriter exists only because the 20_1
 # SiPixelQualityESProducer consumes SiPixelDetVOffRcd unconditionally
 # (see the file header). The 10_6 producer does not, so there is nothing
 # for it to do there - and it uses PoolDBOutputService::writeOneIOV,
 # which that era does not have.
+#
+# HcalSyntheticVMEMap serves the raw data jobs, which run on 20_1 only (the
+# 10_6 configuration does not build the packers), and uses the ES token API
+# that era does not have.
+#
+# L1MuonMatch and EmptyL1MuonInputs serve the L1 trigger job, also 20_1 only
+# (the 10_6 configuration does not build the emulators).
 if($ENV{CMSSW_VERSION} MATCHES "CMSSW_10_")
   list(REMOVE_ITEM PLUGIN_FILES ${CMAKE_CURRENT_SOURCE_DIR}/plugins/PixelDetVOffWriter.cc)
+  list(REMOVE_ITEM PLUGIN_FILES ${CMAKE_CURRENT_SOURCE_DIR}/plugins/HcalSyntheticVMEMap.cc)
+  list(REMOVE_ITEM PLUGIN_FILES ${CMAKE_CURRENT_SOURCE_DIR}/plugins/L1MuonMatch.cc)
+  list(REMOVE_ITEM PLUGIN_FILES ${CMAKE_CURRENT_SOURCE_DIR}/plugins/EmptyL1MuonInputs.cc)
 endif()
 add_library(MuonGunDigiTestPlugins SHARED ${PLUGIN_FILES})
 set_target_properties(MuonGunDigiTestPlugins PROPERTIES PREFIX "plugin")
@@ -61,6 +63,11 @@ target_link_libraries(MuonGunDigiTestPlugins
   DataFormatsHcalRecHit
   DataFormatsEcalDetId
   DataFormatsHcalDetId
+  # the HCAL raw data round trip (plugins/HcalDigiRoundTrip.cc,
+  # plugins/HcalSyntheticVMEMap.cc)
+  DataFormatsHcalDigi
+  CondFormatsHcalObjects
+  GeometryCaloTopology
   SimDataFormatsCaloHit
   # nominal preshower conditions (plugins/PreshowerTrivialConditions.cc)
   CondFormatsESObjects
@@ -68,3 +75,7 @@ target_link_libraries(MuonGunDigiTestPlugins
   ROOT::Core
   ${TBB_LIBS}
 )
+# the L1 muon trigger job (plugins/L1MuonMatch.cc, plugins/EmptyL1MuonInputs.cc)
+if(NOT $ENV{CMSSW_VERSION} MATCHES "CMSSW_10_")
+  target_link_libraries(MuonGunDigiTestPlugins DataFormatsL1Trigger DataFormatsL1TMuon DataFormatsRPCDigi)
+endif()

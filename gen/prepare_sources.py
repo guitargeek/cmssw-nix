@@ -491,13 +491,14 @@ if os.path.exists(path):
                '<use   name="CondCore/DBOutputService"/>\n'
                '<use   name="CondFormats/Alignment"/>\n' + xml))
 
-# --- L1 trigger menu payloads without the utm external (all versions) ------
+# --- L1 trigger menu payloads without the utm external (10_6) --------------
 # CondFormats/L1TObjects carries the L1TUtm* trigger-menu classes, which wrap
-# the CMS utm library. Nothing in the reconstruction reads them, and they are
-# self-contained (their EventSetup records live in their own files), so drop
-# them together with the dependency.
+# the CMS utm library. Nothing in the 10_6 reconstruction reads them, and
+# they are self-contained (their EventSetup records live in their own files),
+# so drop them together with the dependency there. The 20_1 build has utm
+# (pkgs/utm.nix): L1Trigger/L1TGlobal and HLTrigger/HLTcore need them.
 l1t = "cmssw/CondFormats/L1TObjects"
-if os.path.isdir(l1t) and os.path.exists(l1t + "/BuildFile.xml"):
+if release_cycle < (11, 0) and os.path.exists(l1t + "/BuildFile.xml"):
     with open(l1t + "/BuildFile.xml", encoding="latin-1") as f:
         if "utm" in f.read():
             for pat in [l1t + "/interface/*L1TUtm*", l1t + "/src/*L1TUtm*",
@@ -995,14 +996,14 @@ if os.path.exists(p8i):
              '  pdfset_();\n'
              '}\n', ""))
 
-    # PhysicsTools/NanoAOD: the flat-table producers (NanoGen and, later,
-    # nanoAOD production). Two plugins are pruned: the nano DQM module (the
-    # DQM subsystem is not built) and the b-jet energy-regression MVA (its
-    # base template lives in PhysicsTools/PatAlgos, not built yet). The
-    # TensorFlow dependency of the plugins BuildFile is stale in 10_6 -
+    # PhysicsTools/NanoAOD: the flat-table producers (NanoGen and nanoAOD
+    # production). In 10_6, two plugins are pruned: the nano DQM module (the
+    # DQM subsystem is not built there) and the b-jet energy-regression MVA
+    # (its base template lives in PhysicsTools/PatAlgos, not built there).
+    # The TensorFlow dependency of the plugins BuildFile is stale in 10_6 -
     # nothing in the package includes it.
     nano = "cmssw/PhysicsTools/NanoAOD"
-    if os.path.exists(nano):
+    if os.path.exists(nano) and release_cycle < (11, 0):
         for f in ["/plugins/NanoAODDQM.cc", "/plugins/BJetEnergyRegressionMVA.cc"]:
             if os.path.exists(nano + f):
                 os.remove(nano + f)
@@ -1353,6 +1354,7 @@ missing_includes = {
     "cmssw/Geometry/HGCalCommonData/interface/HGCalParameters.h": ["<array>"],
     "cmssw/RecoParticleFlow/PFClusterTools/src/PFResolutionMap.cc": ["<array>"],
     "cmssw/Geometry/MTDGeometryBuilder/src/MTDParametersFromDD.cc": ["<array>"],
+    "cmssw/L1Trigger/L1TMuonEndCap/interface/TrackTools.h": ["<utility>"],
     # iterates a reco::TrackCollection with only TrackFwd.h in sight
     "cmssw/RecoTracker/FinalTrackSelectors/interface/TrackMVAClassifier.h":
         ['"DataFormats/TrackReco/interface/Track.h"'],
@@ -1614,16 +1616,20 @@ if os.path.exists(path):
                            + old + "\n#endif")
     edit(path, shufflevector_for_clang)
 
-# --- a non-const comparison operator (10_6) ---------------------------------
-# NanoAOD's ScaleVarWeight declares operator< without const. libstdc++'s
-# std::sort happens never to compare through a const reference; libc++'s
-# does, and finds no usable operator. It compares two members and changes
-# neither.
-path = "cmssw/PhysicsTools/NanoAOD/plugins/GenWeightsTableProducer.cc"
-if os.path.exists(path):
-    edit(path, lambda src: src.replace(
-        "bool operator<(const ScaleVarWeight& other) {",
-        "bool operator<(const ScaleVarWeight& other) const {"))
+# --- non-const comparison operators (all versions) -------------------------
+# NanoAOD's ScaleVarWeight (10_6) and the phase-2 pixel Phase2ITQCore and
+# Phase2ITChipBitStream (20_1) declare operator< without const. libstdc++'s std::sort happens never to
+# compare through a const reference; libc++'s does, and finds no usable
+# operator. Each compares two members and changes neither.
+for path, decl in [
+        ("cmssw/PhysicsTools/NanoAOD/plugins/GenWeightsTableProducer.cc",
+         "bool operator<(const ScaleVarWeight& other)"),
+        ("cmssw/DataFormats/Phase2TrackerDigi/interface/Phase2ITQCore.h",
+         "bool operator<(const Phase2ITQCore& other)"),
+        ("cmssw/DataFormats/Phase2TrackerDigi/interface/Phase2ITChipBitStream.h",
+         "bool operator<(const Phase2ITChipBitStream& other)")]:
+    if os.path.exists(path):
+        edit(path, lambda src, decl=decl: src.replace(decl + " {", decl + " const {"))
 
 # --- a map iterator decremented past begin() (all versions) ---------------
 # HcalPulseContainmentCorrection::getCorrection decrements the result of
@@ -1644,3 +1650,191 @@ if os.path.exists(path):
             raise SystemExit("HcalPulseContainmentCorrection.cc: getCorrection not where expected")
         return new
     edit(path, no_decrement_past_begin)
+
+# --- DQMServices/Core: the protobuf code from the protoc at hand (20_1) ------
+# The DQM histogram file format (ROOTFilePB) comes as protoc output checked
+# into the release, and generated protobuf code only compiles against the
+# exact protobuf version that generated it (6.31.1 for 20_1_0_pre4). Generate
+# it again from the .proto with the protoc of the build environment.
+pb = "cmssw/DQMServices/Core"
+if os.path.exists(pb + "/src/ROOTFilePB.proto") and shutil.which("protoc"):
+    import subprocess
+    import tempfile
+    with tempfile.TemporaryDirectory() as out:
+        subprocess.run(["protoc", "-Icmssw", "--cpp_out=" + out,
+                        "DQMServices/Core/src/ROOTFilePB.proto"], check=True)
+        gen = out + "/DQMServices/Core/src/ROOTFilePB.pb"
+        # the release keeps the header in interface/, where its users look
+        with open(gen + ".cc") as f:
+            cc = f.read().replace('"DQMServices/Core/src/ROOTFilePB.pb.h"',
+                                  '"DQMServices/Core/interface/ROOTFilePB.pb.h"')
+        with open(pb + "/src/ROOTFilePB.pb.cc", "w") as f:
+            f.write(cc)
+        shutil.copyfile(gen + ".h", pb + "/interface/ROOTFilePB.pb.h")
+
+# --- the PAT MVA producers without TensorFlow (20_1) ------------------------
+# BaseMVAValueMapProducer, the template behind the PAT and NanoAOD MVA value
+# maps, evaluates with TMVA, ONNXRuntime or TensorFlow. The TensorFlow C++
+# API is not packaged: drop that backend, so a configuration asking for it
+# fails when the module is constructed, and keep the other two.
+path = "cmssw/PhysicsTools/PatAlgos/interface/BaseMVAValueMapProducer.h"
+if os.path.exists(path):
+    def no_tensorflow(src):
+        src = src.replace('#include "PhysicsTools/TensorFlow/interface/TensorFlow.h"\n',
+                          '#include "FWCore/Utilities/interface/Exception.h"\n')
+        src = src.replace(
+            "      graph_.reset(tensorflow::loadGraphDef(model_path));\n"
+            "      tf_session_ = tensorflow::createSession(graph_.get());\n",
+            '      throw cms::Exception("Configuration")\n'
+            '          << "the TF backend needs the TensorFlow C++ API, which is not part of this build";\n')
+        src = src.replace("  ~BaseMVACache() { tensorflow::closeSession(tf_session_); }\n", "")
+        src = src.replace("  tensorflow::Session* getTFSession() const { return tf_session_; }\n", "")
+        src = src.replace("  std::shared_ptr<tensorflow::GraphDef> graph_;\n", "")
+        src = src.replace("  tensorflow::Session* tf_session_ = nullptr;\n", "")
+        # the evaluation branches: "if (tf_) {...} else if (onnx_) {" twice
+        src, n = re.subn(r"if \(tf_\) \{.*?\} else if \(onnx_\) \{", "if (onnx_) {", src,
+                         flags=re.DOTALL)
+        if n != 2 or "tensorflow::" in src:
+            raise SystemExit("BaseMVAValueMapProducer.h: TensorFlow code not where expected")
+        return src
+    edit(path, no_tensorflow)
+    drop_tool_deps("cmssw/PhysicsTools/PatAlgos/BuildFile.xml", ["PhysicsTools/TensorFlow"])
+
+# --- NanoAOD without TauSpinner and the displaced-tau DNN (all versions) ---
+# The tau-spin weight table producer drives the Tauola++ TauSpinner library
+# (the only Tauola++ user in the package), and the displaced-tau tagger
+# evaluates a TensorFlow graph. Neither external is packaged.
+nano = "cmssw/PhysicsTools/NanoAOD"
+if os.path.exists(nano + "/plugins/TauSpinnerTableProducer.cc"):
+    os.remove(nano + "/plugins/TauSpinnerTableProducer.cc")
+    drop_tool_deps(nano + "/plugins/BuildFile.xml", ["tauolapp"])
+if os.path.exists(nano + "/plugins/DisTauTag.cc"):
+    os.remove(nano + "/plugins/DisTauTag.cc")
+
+# --- (re)setiosflags found by argument-dependent lookup only (all versions) -
+# A few files (TKinFitter, TopObjects' printParticle, ...) call setiosflags()
+# and resetiosflags() unqualified. With libstdc++ the argument (std::ios::right,
+# of the enum type _Ios_Fmtflags) brings std into the lookup; with libc++
+# fmtflags is a plain unsigned int, and nothing does. Qualify them wherever
+# no using-directive makes it unnecessary.
+_iosflags = re.compile(r"(?<![:\w])((?:re)?setiosflags)\(")
+for root, dirs, files in os.walk("cmssw"):
+    for name in files:
+        if not name.endswith((".cc", ".h", ".cpp", ".cxx")):
+            continue
+        path = os.path.join(root, name)
+        with open(path, encoding="latin-1") as f:
+            src = f.read()
+        if "setiosflags(" in src and "using namespace std" not in src and _iosflags.search(src):
+            with open(path, "w", encoding="latin-1") as f:
+                f.write(_iosflags.sub(r"std::\1(", src))
+
+# --- b-tagging DNNs without the Triton client (20_1) ------------------------
+# RecoBTag/ONNXRuntime evaluates the ParticleNet / ParticleTransformer
+# taggers in process with ONNXRuntime; its *Sonic* producers are the same
+# taggers offloaded to a Triton inference server, whose client is not
+# packaged.
+path = "cmssw/RecoBTag/ONNXRuntime/plugins"
+if glob.glob(path + "/*Sonic*.cc"):
+    for f in glob.glob(path + "/*Sonic*.cc"):
+        os.remove(f)
+    drop_tool_deps(path + "/BuildFile.xml", TF_TRITON_DEPS)
+
+# --- the EMTF emulator library without TensorFlow (20_1) --------------------
+# L1Trigger/L1TMuonEndCap lists PhysicsTools/TensorFlow among its
+# dependencies, but none of its code uses it. EventFilter/L1TRawToDigi's
+# EMTF unpacker needs the library (the track and hit helpers).
+drop_tool_deps("cmssw/L1Trigger/L1TMuonEndCap/BuildFile.xml", ["PhysicsTools/TensorFlow"])
+
+# --- packages kept as configuration only -----------------------------------
+def python_only(pkg):
+    """Keep a package's python/ (and data/, and its headers, for code that
+    includes them): no library, no plugins."""
+    pkg = "cmssw/" + pkg
+    if os.path.exists(pkg + "/BuildFile.xml"):
+        for d in ("src", "plugins", "test", "bin"):
+            shutil.rmtree(os.path.join(pkg, d), ignore_errors=True)
+        os.remove(pkg + "/BuildFile.xml")
+
+
+# The MPI accelerator (20_1): Configuration/StandardSequences/python/
+# Accelerators_cff.py, which every unpacker configuration with an alpaka
+# variant imports, defines the MPI process accelerator next to the CUDA, ROCm
+# and alpaka ones. Its python only sets an environment variable when an
+# MPIService is configured; the service itself needs an MPI implementation,
+# which is not packaged.
+python_only("HeterogeneousCore/MPIServices")
+# The legacy CSC track finder (20_1): L1Trigger/L1TMuon/python/simDigis_cff.py,
+# where the Stage-2 muon emulators are defined, imports its cfis for the
+# pre-2016 trigger. The library needs the CSCTrackFinderEmulation external,
+# which is not packaged. RecoMET's CSC halo code uses one of its headers
+# (inline lookup tables), which is why python_only keeps them.
+python_only("L1Trigger/CSCTrackFinder")
+
+# --- the legacy global muon trigger without std::atomic<std::shared_ptr> (20_1)
+# L1MuGlobalMuonTrigger shares its configuration between instances through
+# static std::atomic<std::shared_ptr<T>> members, a C++20 specialisation
+# libc++ does not implement (the primary template then rejects the type as
+# not trivially copyable). The same operations, load and
+# compare_exchange_strong, through the shared_ptr atomic free functions.
+gmt = "cmssw/L1Trigger/GlobalMuonTrigger/interface/L1MuGlobalMuonTrigger.h"
+if os.path.exists(gmt) and "std::atomic<std::shared_ptr<" in open(gmt).read():
+    shim = """
+template <typename T>
+class L1MuGMTAtomicSharedPtr {
+public:
+  std::shared_ptr<T> load() const { return std::atomic_load(&p_); }
+  bool compare_exchange_strong(std::shared_ptr<T>& expected,
+                               std::shared_ptr<T> desired,
+                               std::memory_order success,
+                               std::memory_order failure) {
+    return std::atomic_compare_exchange_strong_explicit(&p_, &expected, std::move(desired), success, failure);
+  }
+
+private:
+  std::shared_ptr<T> p_;
+};
+"""
+    def atomics(src):
+        for t in ("L1MuGMTConfig", "L1MuGMTDebugBlock"):
+            src = src.replace(f"std::atomic<std::shared_ptr<{t}>>", f"L1MuGMTAtomicSharedPtr<{t}>")
+        return src
+    edit(gmt, lambda src: atomics(src.replace("#include <memory>\n", "#include <memory>\n" + shim, 1)))
+    edit("cmssw/L1Trigger/GlobalMuonTrigger/src/L1MuGlobalMuonTrigger.cc", atomics)
+
+# --- the DT trigger primitive configuration from python, marked valid (20_1)
+# DTConfigManager carries a flag saying whether the chamber (CCB)
+# configuration is valid for the run; the DT trigger primitive emulator
+# produces empty collections when it is not. The database producer sets it,
+# the trivial (from-python) producer never does, and the constructor leaves
+# it uninitialised - so whether the emulator runs at all depends on what was
+# in the heap memory (on macOS: it did not). A configuration given in python
+# is valid by construction.
+path = "cmssw/L1TriggerConfig/DTTPGConfigProducers/src/DTConfigTrivialProducer.cc"
+if os.path.exists(path):
+    edit(path, lambda src: src.replace(
+        "  m_manager->setUseAcceptParam(useBtiAcceptParam);  // CB Are these needed here???\n",
+        "  m_manager->setUseAcceptParam(useBtiAcceptParam);  // CB Are these needed here???\n"
+        "  m_manager->setCCBConfigValidity(true);\n", 1))
+
+# --- a map iterator initialised from nullptr (20_1) ------------------------
+# The RPC PAC trigger's RPCStripsRing initialises a std::map iterator with
+# nullptr, which libstdc++'s iterator (a node pointer underneath) accepts and
+# libc++'s does not. A value-initialised iterator is what was meant.
+path = "cmssw/L1Trigger/RPCTrigger/interface/RPCStripsRing.h"
+if os.path.exists(path):
+    edit(path, lambda src: src.replace("m_logplaneSize(0), m_it(nullptr)", "m_logplaneSize(0), m_it()"))
+
+# --- the release version as a string (20_1) --------------------------------
+# The legacy GMT online configuration producer compares the version stored
+# with a trigger key against PROJECT_VERSION, as a string literal: scram
+# defines it with quotes. The CMake build defines it bare, like
+# FWCore/Version, which stringifies it itself; do the same here.
+path = "cmssw/L1TriggerConfig/GMTConfigProducers/src/L1MuGMTParametersOnlineProducer.cc"
+if os.path.exists(path):
+    edit(path, lambda src: src.replace(
+        '#include "L1TriggerConfig/GMTConfigProducers/interface/L1MuGMTParametersOnlineProducer.h"\n',
+        '#include "L1TriggerConfig/GMTConfigProducers/interface/L1MuGMTParametersOnlineProducer.h"\n'
+        '#define L1MUGMT_STRINGIFY_(x) #x\n#define L1MUGMT_STRINGIFY(x) L1MUGMT_STRINGIFY_(x)\n'
+        '#define L1MUGMT_PROJECT_VERSION L1MUGMT_STRINGIFY(PROJECT_VERSION)\n', 1)
+        .replace(" PROJECT_VERSION", " L1MUGMT_PROJECT_VERSION"))
