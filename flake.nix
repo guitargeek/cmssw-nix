@@ -125,6 +125,12 @@
       url = "github:cms-data/CalibTracker-SiPixelESProducers";
       flake = false;
     };
+    # the HLT's muon seeding: the DNN that picks the outside-in seeding
+    # strategy of each L2 muon, and the BDTs that select the inside-out seeds
+    recomuon-seeding-data = {
+      url = "github:cms-data/RecoMuon-TrackerSeedGenerator";
+      flake = false;
+    };
 
     # externals for the reco chain: HepPDT (particle data table) and lwtnn
     # (lightweight NN inference, DeepFlavour + track classifier)
@@ -174,7 +180,7 @@
     };
   };
 
-  outputs = { self, nixpkgs, nixpkgs-2205, cmssw-src, cmssw-10_6-src, alpaka-src, cms-md5-src, cms-md5-2-src, classlib-src, utm-src, hls4ml-emulator-extras-src, cicada-src, axol1tl-src, emtf-nn-src, coral-src, ecal-deadchannel-data, ecal-trivialcond-data, magfield-data, magfield-data-10_6, l1tmuon-data, l1tglobal-data, fastsim-rechit-data, sipixel-templates-data, heppdt-src, pythia8-src, lwtnn-src, dd4hep-src, hls-src, frontier-src, geant4-10_4-src, g4hepem-src, ... }@inputs:
+  outputs = { self, nixpkgs, nixpkgs-2205, cmssw-src, cmssw-10_6-src, alpaka-src, cms-md5-src, cms-md5-2-src, classlib-src, utm-src, hls4ml-emulator-extras-src, cicada-src, axol1tl-src, emtf-nn-src, coral-src, ecal-deadchannel-data, ecal-trivialcond-data, magfield-data, magfield-data-10_6, l1tmuon-data, l1tglobal-data, fastsim-rechit-data, sipixel-templates-data, recomuon-seeding-data, heppdt-src, pythia8-src, lwtnn-src, dd4hep-src, hls-src, frontier-src, geant4-10_4-src, g4hepem-src, ... }@inputs:
     let
       systems = [ "x86_64-linux" "aarch64-darwin" ];
 
@@ -328,11 +334,13 @@
 
           # Of the pixel templates, one 3.8 T barrel and one forward template of
           # the 2021 set, which the muon gun's FastSim job maps onto every
-          # module: 2 MB of the repository's 65.
+          # module, and their generic errors (GenError), from which the HLT
+          # muon gun job's pixel position estimates take their errors: 2 MB of
+          # the repository's 65.
           sipixel-templates_201 = pkgs.runCommand "sipixel-templates" { } ''
             mkdir -p $out/templates_38T_2021_IOV0
             for n in 1009 1016; do
-              cp ${sipixel-templates-data}/templates_38T_2021_IOV0/template_summary_zp$n.out $out/templates_38T_2021_IOV0/
+              cp ${sipixel-templates-data}/templates_38T_2021_IOV0/{template,generror}_summary_zp$n.out $out/templates_38T_2021_IOV0/
             done
           '';
 
@@ -551,8 +559,8 @@
           # volume-based field engine cannot be built at all, and every
           # example that reconstructs a momentum is stuck with a uniform
           # field. 20_1 also carries the L1 muon trigger tables and menu (it
-          # builds the emulators) and the fast simulation's pixel resolutions
-          # and templates.
+          # builds the emulators), the fast simulation's pixel resolutions
+          # and templates, and the HLT muon seeding's networks.
           cms-data_201 = pkgs.callPackage ./pkgs/cms-data.nix {
             name = "cms-data-20_1";
             repos = [
@@ -563,6 +571,7 @@
               { path = "L1Trigger/L1TGlobal"; src = l1tglobal-menu_201; }
               { path = "FastSimulation/TrackingRecHitProducer"; src = fastsim-rechit-data; }
               { path = "CalibTracker/SiPixelESProducers"; src = sipixel-templates_201; }
+              { path = "RecoMuon/TrackerSeedGenerator"; src = recomuon-seeding-data; }
             ];
           };
           cms-data_10_6 = pkgs.callPackage ./pkgs/cms-data.nix {

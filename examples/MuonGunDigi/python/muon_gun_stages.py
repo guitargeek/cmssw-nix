@@ -200,11 +200,11 @@ def add_tracking_reco(process, _is_10_6):
                 tag=cms.string("SiPixelLorentzAngle_ideal"),
             ),
             cms.PSet(
-                # the MeasurementTracker fetches this too, so the empty map
-                # written by plugins/PixelCablingMapWriter.cc is needed here as
-                # well as in the digitisation job
+                # the MeasurementTracker fetches this too, so the map written
+                # by plugins/PixelCablingMapWriter.cc is needed here as well as
+                # in the digitisation job (and the HLT unpacks with it)
                 record=cms.string("SiPixelFedCablingMapRcd"),
-                tag=cms.string("SiPixelFedCablingMap_empty"),
+                tag=cms.string("SiPixelFedCablingMap_sim"),
             ),
         ),
     )
@@ -628,6 +628,35 @@ def add_muon_reco(process, _is_10_6):
     ):
         _pset.EnableCSCMeasurement = cms.bool(False)
         _pset.EnableRPCMeasurement = cms.bool(False)
+
+def add_calo_geometry(process):
+    """The calorimeter geometry, built on the detector description the job
+    loaded: python/muon_gun_calo_cfg.py reconstructs the calorimeters with
+    it, python/muon_gun_hlt_cfg.py's muon identification needs it to
+    associate tracks with detectors."""
+    # The Hcal DDD constants and topology: their cfi files are scram-generated and
+    # not part of this build, so the ES producers are declared directly.
+    process.hcalParameters = cms.ESProducer("HcalParametersESModule")
+    process.hcalDDDSimConstants = cms.ESProducer("HcalDDDSimConstantsESModule")
+    process.hcalDDDRecConstants = cms.ESProducer("HcalDDDRecConstantsESModule")
+    process.hcalTopologyIdeal = cms.ESProducer(
+        "HcalTopologyIdealEP",
+        Exclude=cms.untracked.string(""),
+        MergePosition=cms.untracked.bool(False),
+    )
+
+    process.load("Geometry.EcalAlgo.EcalGeometry_cfi")
+    process.load("Geometry.HcalEventSetup.HcalGeometry_cfi")
+    process.load("Geometry.HcalEventSetup.CaloTowerGeometry_cfi")
+    process.load("Geometry.HcalEventSetup.CaloTowerTopology_cfi")
+    process.load("Geometry.CaloEventSetup.CaloGeometryBuilder_cfi")
+    process.CaloGeometryBuilder.SelectedCalos = cms.vstring(
+        "HCAL", "EcalBarrel", "EcalEndcap", "EcalPreshower", "TOWER"
+    )
+    process.load("Geometry.CaloEventSetup.CaloTopology_cfi")
+    process.load("Geometry.CaloEventSetup.CaloTowerConstituents_cfi")
+    process.load("Geometry.CaloEventSetup.EcalTrigTowerConstituents_cfi")
+
 
 def add_detinfo_fixups(process, _is_10_6):
     # 20_1 took the det-info map away from the SiStripDetInfoFileReader service and

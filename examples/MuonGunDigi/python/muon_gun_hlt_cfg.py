@@ -9,8 +9,8 @@
 # filters, ordered so that the cheap ones reject first; the event is
 # recorded if any path accepts it.
 #
-# This job runs the first half of a real one, HLT_Mu20 of the release's
-# menu (HLTrigger/Configuration's HLT_GRun), with the menu's own modules:
+# This job runs one of them, HLT_Mu20 of the release's menu
+# (HLTrigger/Configuration's HLT_GRun), with the menu's own modules:
 #
 #   L1TGlobalProducer      the L1 Global Trigger: evaluates the L1 menu's
 #                          algorithms (L1_SingleMu18, ...) on the uGMT muons
@@ -22,21 +22,35 @@
 #   L2MuonProducer         the standalone ("L2") muon fit through the chambers
 #   HLTMuonL2FromL1TPre-   an L2 muon from an accepted L1 muon (the menu's
 #     Filter               pt cut here is 0: the cut is on the L3 muon)
+#   HLTL3muonrecoSequence  the L3 muon: the tracker added, some fifty modules -
+#                          the pixel and strip clusters unpacked from the raw
+#                          data, the pixel tracks (alpaka, on the CPU), and
+#                          three ways to a tracker track for each muon:
+#                          outside-in from the L2 muon (seeded where a DNN
+#                          says, TSGForOIDNN), inside-out from the pixel
+#                          tracks near the L2 muon, and inside-out near the
+#                          L1 muon; then the global fit with the chambers and
+#                          a muon identification
+#   HLTMuonL3PreFilter     an L3 muon above 20 GeV: the path's decision
 #
 # The L1 menu is the 2022 collisions menu, the newest in cms-data (later ones
 # live in the conditions database); its L1_SingleMu18 is what the path seeds
 # on.
 #
-# The second half - the L3 muon, which adds the tracker, and the 20 GeV cut
-# - needs the pixel tracking in its heterogeneous (alpaka) form, which is
-# not built here, and a DNN seeder whose TensorFlow inference is pruned.
+# The HLT reads the detector as it is read out, as raw data, so this job
+# first packs the simulated pixel and strip digis into FED buffers the way
+# the detector does (the DIGI2RAW step of a production): the pixel cabling
+# map that says which readout channel each pixel chip sits on is a synthetic
+# one, written by plugins/PixelCablingMapWriter.cc, and so are the pixel
+# gains the HLT calibrates the charge with (python/write_sim_conditions_cfg.py).
 #
 # plugins/HLTMuonMatch.cc then reads the filters' trigger objects back and
 # matches them to the simulated muons.
 #
 # 20_1 only: the 10_6 configuration does not build the emulators and the HLT.
 #
-# Reads muon_gun_digi.root, so run python/muon_gun_digi_cfg.py first.
+# Reads muon_gun_digi.root and sim_conditions.db, so run
+# python/write_sim_conditions_cfg.py and python/muon_gun_digi_cfg.py first.
 import os
 import sys
 
@@ -44,13 +58,68 @@ import FWCore.ParameterSet.Config as cms
 
 sys.path.insert(0, globals().get("__file__") and os.path.dirname(os.path.abspath(__file__))
                 or os.path.join(os.getcwd(), "python"))
-from muon_gun_stages import add_detinfo_fixups, add_l1_muon_emulation, add_muon_reco, add_tracking_reco
+from muon_gun_stages import (add_calo_geometry, add_detinfo_fixups, add_l1_muon_emulation, add_muon_reco,
+                              add_tracking_reco)
 
 process = cms.Process("HLTX")
 
 add_tracking_reco(process, False)
 add_muon_reco(process, False)
 add_detinfo_fixups(process, False)
+
+# The HLT's fast propagators use a parabolic parametrisation of the field
+# inside the tracker volume (ParabolicMf), which a job with the standard
+# field configuration (Configuration.StandardSequences.MagneticField_cff)
+# has next to the volume-based one. This job sets up the field by hand, so
+# here it is, at the 3.8 T of the map the job reconstructs with (the
+# standard configuration reads the magnet current from the run's
+# conditions).
+from MagneticField.ParametrizedEngine.ParabolicParametrizedField_cfi import (
+    ParametrizedMagneticFieldProducer as _parabolicField,
+)
+
+process.ParabolicParametrizedMagneticFieldProducer = _parabolicField.clone(label="ParabolicMf")
+
+# The alpaka modules (the pixel local reconstruction and tracking) on the
+# backend this build has, the CPU.
+process.load("Configuration.StandardSequences.Accelerators_cff")
+
+# --- raw data: the tracker as the detector reads it out ---------------------------
+# The standard packers (the DIGI2RAW step of a production), and the event
+# builder that assembles one FEDRawDataCollection out of them.
+from EventFilter.SiPixelRawToDigi.SiPixelDigiToRaw_cfi import siPixelRawData
+from EventFilter.SiStripRawToDigi.SiStripDigiToRaw_cfi import SiStripDigiToRaw
+
+process.siPixelRawData = siPixelRawData.clone(UsePhase1=True)
+process.siStripRawData = SiStripDigiToRaw.clone()
+process.load("EventFilter.RawDataCollector.rawDataCollectorByLabel_cfi")
+process.rawDataCollector.RawCollectionList = [cms.InputTag("siPixelRawData"), cms.InputTag("siStripRawData")]
+process.rawData = cms.Sequence(process.siPixelRawData * process.siStripRawData * process.rawDataCollector)
+
+# The pixel conditions the HLT reads on top of the offline ones, from
+# python/write_sim_conditions_cfg.py: the gains its clustering calibrates
+# the charge with, flat and for every phase-1 module; the generic errors
+# (GenError) of the pixel templates, which its position estimates take
+# their errors from, for the same two templates the FastSim job uses; and a
+# second Lorentz angle, labelled forWidth, for the width of a cluster - the
+# same payload, as the digitiser drifts the charge with one angle. (The
+# cabling map the packer and the unpacker share is the one every job here
+# reads, from the same file.)
+process.pixelConditions.toGet += [
+    cms.PSet(
+        record=cms.string("SiPixelGainCalibrationForHLTRcd"),
+        tag=cms.string("SiPixelGainCalibrationForHLT_flat"),
+    ),
+    cms.PSet(
+        record=cms.string("SiPixelGenErrorDBObjectRcd"),
+        tag=cms.string("SiPixelGenErrorDBObject_38T_2021"),
+    ),
+    cms.PSet(
+        record=cms.string("SiPixelLorentzAngleRcd"),
+        tag=cms.string("SiPixelLorentzAngle_ideal"),
+        label=cms.untracked.string("forWidth"),
+    ),
+]
 
 # --- L1: the muon trigger, then the Global Trigger -----------------------------
 process.l1Emulation = add_l1_muon_emulation(process)
@@ -78,15 +147,17 @@ process.simGtStage2Digis = simGtStage2Digis.clone(
 def take_from_menu(process, menu, labels):
     """Copy the named modules of the menu into the process, with the
     EventSetup components they name - propagators, fitters, hit builders -
-    and the ones those name, and so on. The menu itself is not loaded: it
-    defines several hundred EventSetup components, many for packages or
-    conditions this job does not have."""
+    and the shared parameter sets they refer to (refToPSet_), and the ones
+    those name, and so on. The menu itself is not loaded: it defines several
+    hundred EventSetup components, many for packages or conditions this job
+    does not have."""
     es = {}
     for name, comp in list(menu.es_producers_().items()) + list(menu.es_sources_().items()):
         es[name] = comp
         for key in ("ComponentName", "appendToDataLabel"):
             if hasattr(comp, key) and getattr(comp, key).value():
                 es[getattr(comp, key).value()] = comp
+    es.update(menu.psets_())
 
     def strings(pset):
         for name in pset.parameterNames_():
@@ -116,9 +187,25 @@ def take_from_menu(process, menu, labels):
                 todo.append(comp)
 
 
+def module_labels(sequence):
+    """The labels of the modules of a menu sequence, in order."""
+    labels = []
+
+    class Visitor:
+        def enter(self, node):
+            if isinstance(node, cms._Module) and node.label_() not in labels:
+                labels.append(node.label_())
+
+        def leave(self, node):
+            pass
+
+    sequence.visit(Visitor())
+    return labels
+
+
 from HLTrigger.Configuration.HLT_GRun_cff import fragment
 
-hltModules = [
+hltL2Modules = [
     "hltL1sSingleMu18",
     "hltL1fL1sMu18L1Filtered0",
     "hltL2OfflineMuonSeeds",
@@ -127,7 +214,18 @@ hltModules = [
     "hltL2MuonCandidates",
     "hltL2fL1sMu18L1f0L2Filtered10Q",
 ]
-take_from_menu(process, fragment, hltModules)
+hltL3Modules = module_labels(fragment.HLTL3muonrecoSequence)
+hltL3Filters = ["hltL1fForIterL3L1fL1sMu18L1Filtered0", "hltL3fL1sMu18L1f0L2f10QL3Filtered20Q"]
+# EventSetup components no module names, found by their record: the pixel
+# cabling, gains and position estimates in the form the alpaka modules read,
+# and the maps from directions to detectors the muon identification
+# associates its muons with the chambers through
+hltRecordProducers = [
+    "hltESPSiPixelCablingSoA",
+    "hltESPSiPixelGainCalibrationForHLTSoA",
+    "hltESPPixelCPEFastParamsPhase1",
+] + [d + "DetIdAssociator" for d in ("calo", "ecal", "hcal", "ho", "muon", "preshower")]
+take_from_menu(process, fragment, hltL2Modules + hltL3Modules + hltL3Filters + hltRecordProducers)
 
 # DT only, as in the offline muon reconstruction: the gun fires into the
 # barrel, and neither the CSC nor the RPC or GEM hits are reconstructed.
@@ -140,6 +238,63 @@ for _pset in (
     _pset.EnableRPCMeasurement = False
     _pset.EnableGEMMeasurement = False
 
+# The HLT's pixel clustering turns ADC counts into electrons through the
+# gain payload and a conversion factor. The flat gain written for this job
+# is 2 per ADC count, which the payload keeps as step 50 of the 253 it has
+# between 0 and 10; the factor turns that back into the 135 electrons per
+# ADC count the digitiser converted with.
+for _name in ("VCaltoElectronGain", "VCaltoElectronGain_L1"):
+    setattr(process.hltSiPixelClustersSoA, _name, 135.0 / (50 * 10.0 / 253))
+
+# --- the muon chambers other than the DT ones -------------------------------------
+# The gun fires into the barrel, and neither CSC, RPC nor GEM hits are
+# simulated or reconstructed. The L3 muons' global fit and identification
+# fetch their collections regardless, so they are produced empty
+# (plugins/EmptyMuonCollectionProducers.cc), which is what their local
+# reconstruction would produce here.
+process.cscSegments = cms.EDProducer("EmptyCSCSegmentProducer")
+process.rpcRecHits = cms.EDProducer("EmptyRPCRecHitProducer")
+process.gemRecHits = cms.EDProducer("EmptyGEMRecHitProducer")
+process.gemSegments = cms.EDProducer("EmptyGEMSegmentProducer")
+
+
+# The RPC hits are fetched under two labels the configuration does not
+# reach: MuonIdProducer's own is fixed in its code (rpcRecHits, as named
+# above), and its timing's segment matcher falls back to hltRpcRecHits
+# unless its parameters name one - which the menu's do not, so they do here.
+def _name_rpc_hits(pset):
+    for name in pset.parameterNames_():
+        value = getattr(pset, name)
+        if isinstance(value, cms.PSet):
+            if hasattr(value, "TightMatchDT"):
+                value.RPChits = cms.InputTag("rpcRecHits")
+            _name_rpc_hits(value)
+
+
+_name_rpc_hits(process.hltIterL3MuonsNoID)
+
+# The calo-compatibility templates the identification names are two
+# histogram files from cms-data (RecoMuon-MuonIdentification), which only the
+# CmsDriverChain data carries. The menu does not fill the compatibility
+# (fillCaloCompatibility = False), but a FileInPath resolves when the
+# configuration is translated, whatever reads it, so the block goes - as in
+# python/muon_gun_nano_cfg.py.
+del process.hltIterL3MuonsNoID.MuonCaloCompatibility
+
+# --- what the L3 muon identification needs besides ---------------------------------
+# It associates each muon with the detectors it crossed: through the GEM
+# chambers' geometry, which the reconstruction stages do not build (the DT,
+# CSC and RPC ones they do), from the same detector description and without
+# alignment; through the calorimeters' geometry, whether or not it reads
+# their hits (it does not here: useCalo, useEcal, useHcal are off); and
+# through the list of CSC chambers that are off - none, in a simulated
+# detector (plugins/EmptyMuonCollectionProducers.cc).
+from Geometry.GEMGeometryBuilder.gemGeometry_cfi import gemGeometry
+
+process.gemGeometry = gemGeometry.clone(fromDDD=True, applyAlignment=False)
+add_calo_geometry(process)
+process.cscBadChambers = cms.ESSource("EmptyCSCBadChambers")
+
 # --- the measurement ------------------------------------------------------------
 # In an EndPath, so that it sees the events the path rejects as well.
 process.hltMuons = cms.EDAnalyzer(
@@ -147,22 +302,34 @@ process.hltMuons = cms.EDAnalyzer(
     simTracks=cms.InputTag("g4SimHits"),
     l1Filter=cms.InputTag("hltL1fL1sMu18L1Filtered0"),
     l2Filter=cms.InputTag("hltL2fL1sMu18L1f0L2Filtered10Q"),
+    l3Filter=cms.InputTag("hltL3fL1sMu18L1f0L2f10QL3Filtered20Q"),
     maxDeltaR=cms.double(0.3),
-    # Well above the L1 seed's 18 GeV, so that the L1 pt resolution does not
-    # decide. Measured: 14/15 such muons at L1, 13/15 at L2. The one L1 misses
-    # is the muon the L1 job misses, at eta -0.25 in the gap between wheels 0
-    # and -1. The one L2 misses fired L1, but the local reconstruction found
-    # a DT segment for it in one station only (MB4 of wheel 2): the
-    # segment-based seeding makes no seed from that, and the menu does not
-    # seed from an L1 muon alone (UseUnassociatedL1 = False).
+    # Well above the path's 20 GeV, so that neither the L1 pt resolution nor
+    # the L3 one decides. Measured: 14/15 such muons at L1, 13/15 at L2, 14/15
+    # at L3. The one L1 misses is the muon the L1 job misses, at eta -0.25 in
+    # the gap between wheels 0 and -1, and the path cannot recover it: every
+    # L3 muon has to come from an accepted L1 muon. The one L2 misses fired
+    # L1, but the local reconstruction found a DT segment for it in one
+    # station only (MB4 of wheel 2): the segment-based seeding makes no seed
+    # from that, and the menu does not seed from an L1 muon alone
+    # (UseUnassociatedL1 = False). L3 finds it all the same - that is what its
+    # third iteration is for, inside-out from the pixel tracks around the L1
+    # muon, without an L2 muon to start from.
     plateauPt=cms.double(25.0),
     minEfficiency=cms.double(0.8),
-    # Measured: 1.008, from the muon chambers alone.
-    minMedianPtRatio=cms.double(0.8),
-    maxMedianPtRatio=cms.double(1.25),
+    # Measured: 1.008 at L2, from the muon chambers alone, and 0.999 at L3,
+    # with the tracker.
+    l2PtRatioRange=cms.vdouble(0.8, 1.25),
+    l3PtRatioRange=cms.vdouble(0.97, 1.03),
 )
 process.measurement = cms.EndPath(process.hltMuons)
 
+process.hltL3 = cms.Sequence(sum((getattr(process, label) for label in hltL3Modules[1:]),
+                                 getattr(process, hltL3Modules[0])))
+
+# As in the menu, the L2 filter and the L1 filter of the L3 step are only
+# run, not required (cms.ignore): the decision is the L3 filter's, which
+# requires its L3 muon to come from an accepted L1 or L2 muon itself.
 process.p = cms.Path(
     process.l1Emulation
     * process.simGtStage2Digis
@@ -175,13 +342,22 @@ process.p = cms.Path(
     * process.hltL2MuonSeeds
     * process.hltL2Muons
     * process.hltL2MuonCandidates
-    * process.hltL2fL1sMu18L1f0L2Filtered10Q
+    * cms.ignore(process.hltL2fL1sMu18L1f0L2Filtered10Q)
+    * process.rawData
+    * process.cscSegments
+    * process.rpcRecHits
+    * process.gemRecHits
+    * process.gemSegments
+    * process.hltL3
+    * cms.ignore(process.hltL1fForIterL3L1fL1sMu18L1Filtered0)
+    * process.hltL3fL1sMu18L1f0L2f10QL3Filtered20Q
 )
 
-# Online, the HLT unpacks everything from the raw data; here the inputs are
-# the emulated L1 and the offline local reconstruction of the simulated
-# digis, so its input tags are renamed (on the path: that is where the
-# replacement looks).
+# Online, the HLT unpacks everything from the raw data. Here the tracker is
+# unpacked from the raw data packed above, but the muon chambers and the L1
+# trigger are not: their inputs are the emulated L1 and the offline local
+# reconstruction of the simulated digis, so those input tags are renamed (on
+# the path: that is where the replacement looks).
 from FWCore.ParameterSet.MassReplace import massReplaceInputTag
 
 for old, new in [
@@ -189,6 +365,10 @@ for old, new in [
     ("hltGtStage2Digis", "simGtStage2Digis"),
     ("hltGtStage2ObjectMap", "simGtStage2Digis"),
     ("hltDt4DSegments", "dt4DSegments"),
+    ("hltCscSegments", "cscSegments"),
+    ("hltRpcRecHits", "rpcRecHits"),
+    ("hltGemRecHits", "gemRecHits"),
+    ("hltGemSegments", "gemSegments"),
     ("hltOnlineBeamSpot", "offlineBeamSpot"),
 ]:
     massReplaceInputTag(process, old, new)

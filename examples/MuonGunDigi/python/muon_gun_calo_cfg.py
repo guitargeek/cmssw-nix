@@ -32,8 +32,13 @@
 #
 # Reads muon_gun_digi.root, so run python/muon_gun_digi_cfg.py first.
 import os
+import sys
 
 import FWCore.ParameterSet.Config as cms
+
+sys.path.insert(0, globals().get("__file__") and os.path.dirname(os.path.abspath(__file__))
+                or os.path.join(os.getcwd(), "python"))
+from muon_gun_stages import add_calo_geometry
 
 _is_10_6 = os.environ.get("CMSSW_VERSION", "").startswith("CMSSW_10_")
 
@@ -57,28 +62,7 @@ process.maxEvents = cms.untracked.PSet(input=cms.untracked.int32(-1))
 # there is nothing to filter.
 process.load("Configuration.Geometry.GeometryExtended2018_cff")
 
-# The Hcal DDD constants and topology: their cfi files are scram-generated and
-# not part of this build, so the ES producers are declared directly.
-process.hcalParameters = cms.ESProducer("HcalParametersESModule")
-process.hcalDDDSimConstants = cms.ESProducer("HcalDDDSimConstantsESModule")
-process.hcalDDDRecConstants = cms.ESProducer("HcalDDDRecConstantsESModule")
-process.hcalTopologyIdeal = cms.ESProducer(
-    "HcalTopologyIdealEP",
-    Exclude=cms.untracked.string(""),
-    MergePosition=cms.untracked.bool(False),
-)
-
-process.load("Geometry.EcalAlgo.EcalGeometry_cfi")
-process.load("Geometry.HcalEventSetup.HcalGeometry_cfi")
-process.load("Geometry.HcalEventSetup.CaloTowerGeometry_cfi")
-process.load("Geometry.HcalEventSetup.CaloTowerTopology_cfi")
-process.load("Geometry.CaloEventSetup.CaloGeometryBuilder_cfi")
-process.CaloGeometryBuilder.SelectedCalos = cms.vstring(
-    "HCAL", "EcalBarrel", "EcalEndcap", "EcalPreshower", "TOWER"
-)
-process.load("Geometry.CaloEventSetup.CaloTopology_cfi")
-process.load("Geometry.CaloEventSetup.CaloTowerConstituents_cfi")
-process.load("Geometry.CaloEventSetup.EcalTrigTowerConstituents_cfi")
+add_calo_geometry(process)
 
 # --- conditions -------------------------------------------------------------
 # Everything ECAL from the trivial retriever, everything HCAL from the

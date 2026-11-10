@@ -87,7 +87,7 @@ process.PoolDBOutputService = cms.Service(
         ),
         cms.PSet(
             record=cms.string("SiPixelFedCablingMapRcd"),
-            tag=cms.string("SiPixelFedCablingMap_empty"),
+            tag=cms.string("SiPixelFedCablingMap_sim"),
         ),
         cms.PSet(
             record=cms.string("SiPixelLorentzAngleRcd"),
@@ -102,6 +102,16 @@ process.PoolDBOutputService = cms.Service(
             # 20_1 only - the pixel templates, see below
             record=cms.string("SiPixelTemplateDBObjectRcd"),
             tag=cms.string("SiPixelTemplateDBObject_38T_2021"),
+        ),
+        cms.PSet(
+            # 20_1 only - the pixel generic errors, see below
+            record=cms.string("SiPixelGenErrorDBObjectRcd"),
+            tag=cms.string("SiPixelGenErrorDBObject_38T_2021"),
+        ),
+        cms.PSet(
+            # 20_1 only - the pixel gains the HLT reads, see below
+            record=cms.string("SiPixelGainCalibrationForHLTRcd"),
+            tag=cms.string("SiPixelGainCalibrationForHLT_flat"),
         ),
     ),
 )
@@ -128,13 +138,15 @@ process.gainWriter = cms.EDAnalyzer(
     record=cms.string("SiStripApvGainSimRcd"),
 )
 
-# See plugins/PixelCablingMapWriter.cc: the pixel digitiser fetches this
-# record unconditionally and only dereferences it behind guards that are
-# off here, and no phase-1 cabling description ships with the release.
+# See plugins/PixelCablingMapWriter.cc: no phase-1 cabling description ships
+# with the release, so on 20_1 this is a synthetic one, for the raw data the
+# HLT job packs and unpacks; on 10_6 an empty one, which the pixel digitiser
+# fetches unconditionally and only dereferences behind guards that are off
+# here.
 process.pixelCablingWriter = cms.EDAnalyzer(
     "PixelCablingMapWriter",
     record=cms.string("SiPixelFedCablingMapRcd"),
-    version=cms.string("empty - see PixelCablingMapWriter.cc"),
+    version=cms.string(("empty" if _is_10_6 else "synthetic") + " - see PixelCablingMapWriter.cc"),
 )
 
 # See ../common/plugins/PixelLorentzAngleWriter.cc: the fake ES source covers the
@@ -189,6 +201,49 @@ if not _is_10_6:
         barrelTemplateIds=cms.vuint32(*[1009] * len(_barrel)),
         endcapTemplateIds=cms.vuint32(*[1016] * len(_endcap)),
     )
+    # ... and the same two templates' generic errors (GenError), for
+    # python/muon_gun_hlt_cfg.py: the HLT's pixel position estimates take
+    # their errors from them, and the one the alpaka reconstruction uses
+    # (PixelCPEFastParams) its charge bins too, so it cannot do without.
+    _generrors = "CalibTracker/SiPixelESProducers/data/templates_38T_2021_IOV0/generror_summary_zp%d.out"
+    process.pixelGenErrorWriter = cms.EDAnalyzer(
+        "SiPixelGenErrorDBObjectUploader",
+        siPixelGenErrorCalibrations=cms.vstring(_generrors % 1009, _generrors % 1016),
+        theGenErrorBaseString=cms.string("generror_summary_zp"),
+        Version=cms.double(1.0),
+        MagField=cms.double(38.0),
+        barrelLocations=cms.vstring(*_barrel),
+        endcapLocations=cms.vstring(*_endcap),
+        barrelGenErrIds=cms.vuint32(*[1009] * len(_barrel)),
+        endcapGenErrIds=cms.vuint32(*[1016] * len(_endcap)),
+    )
+
+# The pixel gains for python/muon_gun_hlt_cfg.py. The HLT's pixel clustering
+# (SiPixelRawToClusterPhase1@alpaka) converts every ADC count to charge
+# through a gain and pedestal per column, and reads them whatever its
+# settings; the release's fake source for them covers the phase-0 modules
+# only (CalibTracker/SiPixelESProducers/data/PixelSkimmedGeometry.txt), like
+# the Lorentz angle's. CMS's own builder writes one for every module of the
+# geometry instead: flat, a gain of 2 "VCal" per ADC count and no pedestal,
+# which the HLT job turns into the digitiser's 135 electrons per ADC count.
+# (The payload stores a gain as one of 253 steps between 0 and 10, rounded
+# down: 2 is kept as step 50, 1.976, which is what the HLT job divides by.)
+if not _is_10_6:
+    process.pixelGainWriter = cms.EDAnalyzer(
+        "SiPixelCondObjForHLTBuilder",
+        record=cms.string("SiPixelGainCalibrationForHLTRcd"),
+        meanPed=cms.double(0.0),
+        rmsPed=cms.double(0.0),
+        meanGain=cms.double(2.0),
+        rmsGain=cms.double(0.0),
+        deadFraction=cms.double(0.0),
+        noisyFraction=cms.double(0.0),
+        secondRocRowGainOffset=cms.double(0.0),
+        secondRocRowPedOffset=cms.double(0.0),
+        numberOfModules=cms.int32(2000),
+        fromFile=cms.bool(False),
+        fileName=cms.string(""),
+    )
 
 process.p = cms.Path(
     process.writer
@@ -197,4 +252,4 @@ process.p = cms.Path(
     * process.pixelLorentzAngleWriter
 )
 if not _is_10_6:
-    process.p *= process.pixelDetVOffWriter * process.pixelTemplateWriter
+    process.p *= process.pixelDetVOffWriter * process.pixelTemplateWriter * process.pixelGenErrorWriter * process.pixelGainWriter

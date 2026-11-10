@@ -18,7 +18,7 @@ jobs that each measure something with a known right answer:
 
 | job | stage | what it measures |
 | --- | --- | --- |
-| `write_sim_conditions_cfg.py` | conditions | writes the payloads the digitisers need |
+| `write_sim_conditions_cfg.py` | conditions | writes the payloads the digitisers and the HLT need |
 | `muon_gun_digi_cfg.py` | GEN + SIM + DIGI | every hit module digitises |
 | `muon_gun_reco_cfg.py` | local reco | rec-hit residuals: 9 um pixel, 24 um strip |
 | `muon_gun_tracks_cfg.py` | tracking + vertexing | 0.81% momentum, 8.8 um vertex |
@@ -30,7 +30,7 @@ jobs that each measure something with a known right answer:
 | `muon_gun_l1_cfg.py` | L1 muon trigger | 19/20 muons trigger, charge right for all 19 |
 | `muon_gun_validation_cfg.py` | tracking validation | 19/20 muons associated, no fakes, a DQM file |
 | `muon_gun_dqm_cfg.py` | tracker DQM | the shifter's histograms: strip charge 131 / 197 ADC (TIB / TOB) |
-| `muon_gun_hlt_cfg.py` | HLT | HLT_Mu20 through its L2 filter: 13/15 muons above 25 GeV |
+| `muon_gun_hlt_cfg.py` | HLT | HLT_Mu20 from the packed raw data: 14/15 muons above 25 GeV, 0.1% momentum |
 | `muon_gun_fastsim_cfg.py` | FastSim + tracking | the same gun without Geant4: 180/200 muons tracked, 0.65% momentum |
 
 The first seven jobs run in both releases, the raw data, L1 trigger,
@@ -609,41 +609,65 @@ The L1 trigger keeps about 100 000 events a second. The HLT - this same
 framework, on a farm of computers - reconstructs each of them in a few
 hundred milliseconds and keeps about one in a hundred. A path is a sequence
 of reconstruction steps and filters, cheapest first; the event is recorded
-if any path accepts it. `python/muon_gun_hlt_cfg.py` runs the first half of
-`HLT_Mu20` from the release's menu (`HLT_GRun`), with the menu's own
-modules:
+if any path accepts it. `python/muon_gun_hlt_cfg.py` runs `HLT_Mu20` from
+the release's menu (`HLT_GRun`), with the menu's own modules:
 
 ```
 uGMT muons -> L1 Global Trigger -> L1 seed       -> L1 filter       -> L2 seeds -> L2 muons -> L2 filter
 (the L1 job)  (L1_SingleMu18 on  (did the algorithm (which L1 muons    (DT segments  (standalone fit
                the 2022 L1 menu)  fire?)             fired it)          an L1 muon     in the chambers)
                                                                         points at)
+
+raw data -> pixel and strip clusters -> pixel tracks -> L3 tracker muons            -> L3 muons      -> L3 filter
+(packed     (unpacked by the HLT;       (alpaka, on     outside-in from the L2 muon   (global fit,     (above 20 GeV)
+ here)       pixels with alpaka)         the CPU)        (DNN-seeded), inside-out      identification)
+                                                         near the L2 and L1 muons
 ```
+
+The HLT reads the detector as it is read out, so the job first packs the
+simulated pixel and strip digis into FED buffers, as the DIGI2RAW step of a
+production does, and the HLT unpacks them again. For the pixels that needs
+the cabling map and the gains, neither of which the release can provide
+for the phase-1 detector without the conditions database: the conditions
+job writes a synthetic map and flat gains (see the cabling map below). The
+round trip is exact: the HLT's pixel clusters, unpacked from the raw data,
+are the offline ones clustered from the digis, cluster for cluster and in
+charge. The muon chambers and the L1 trigger are not unpacked; their inputs
+are renamed to the offline local reconstruction and the emulated L1.
 
 The menu is not loaded whole: it declares several hundred EventSetup
 components, many for packages and conditions this build does not have. The
-job copies the modules it names and follows their string parameters to the
-propagators, fitters and hit builders they use - fourteen components - and
-renames the inputs the menu unpacks from raw data to the emulated L1 and the
-offline local reconstruction. The L1 menu comes from the cms-data package
-`L1Trigger-L1TGlobal`, of which the flake installs the one menu and its
-prescale and mask tables. The second half of the path, the L3 muon with the
-tracker and the 20 GeV cut, needs the pixel tracking in its heterogeneous
-(alpaka) form, which is not built, and a DNN seeder whose TensorFlow
-inference is pruned.
+job copies the modules it names - the L2 ones and the menu's whole L3
+sequence, some fifty modules - and follows their string parameters to the
+propagators, fitters, hit builders and shared parameter sets they use. The
+L1 menu comes from the cms-data package `L1Trigger-L1TGlobal`, of which the
+flake installs the one menu and its prescale and mask tables; the networks
+of the L3 seeding (the DNN that picks how to seed outside-in from an L2
+muon, the BDTs that select inside-out seeds) from `RecoMuon-TrackerSeedGenerator`.
+
+What the job had to supply that a standard configuration gets from the
+conditions database or does not notice: the parabolic field parametrisation
+the fast propagators use, the GEM and calorimeter geometry the muon
+identification associates its muons with detectors through, an empty list
+of CSC chambers that are off, and empty CSC, RPC and GEM hit collections for
+a barrel-only gun - two of them under labels the configuration does not
+reach (`MuonSegmentMatcher` falls back to a fixed `hltRpcRecHits`).
 
 `plugins/HLTMuonMatch.cc` matches the trigger objects the filters stored -
 what analyses later match their muons to - to the simulated muons:
 
 ```
-HLT: 5/5 events accepted; muons above 25 GeV: 14/15 at L1, 13/15 at L2; below: 3/5 at L2;
-median pt(L2)/pt(true) 1.00795
+HLT: 5/5 events accepted; muons above 25 GeV: 14/15 at L1, 13/15 at L2, 14/15 at L3; below: 2/5 at L3;
+median pt(HLT)/pt(true) at L2 1.00795, at L3 0.999087
 ```
 
 The muon L1 misses is the one the L1 job misses, in the gap between two
-wheels. The one L2 misses fired L1, but the local reconstruction found a DT
-segment for it in one station only: the segment-based seeding makes no seed
-from that, and the menu does not seed from an L1 muon alone.
+wheels; the path cannot recover it, since every L3 muon has to come from an
+accepted L1 muon. The one L2 misses fired L1, but the local reconstruction
+found a DT segment for it in one station only: the segment-based seeding
+makes no seed from that. L3 finds it anyway, through the iteration that
+seeds inside-out from the pixel tracks around the L1 muon - the reason that
+iteration exists.
 
 ## The fast simulation: the same muons, without Geant4
 
@@ -835,31 +859,42 @@ nothing is marked bad — but the pattern is worth remembering: **a fake
 pixel ES source in this release is describing a detector that was replaced
 in 2017.**
 
-## The pixel FED cabling map, which is empty on purpose
+## The pixel FED cabling map, which is synthetic on purpose
 
-`SiPixelDigitizerAlgorithm` fetches `SiPixelFedCablingMapRcd`
-unconditionally at line 128 — there is no switch beside the
-`use_deadmodule_DB_` and `use_LorentzAngle_DB_` guards on the lines above
-it — so the record has to exist or the job dies on the first event. The
-two places that dereference the handle are both behind conditions that are
-off here: one needs `KillBadFEDChannels`, the other fires only for ROCs a
-quality payload marks bad.
+The cabling map says where each pixel readout chip sits in the readout:
+which FED, which of its links, which position on the link. The packer walks
+it to lay the digis out in FED buffers and the unpacker walks it back; the
+HLT job needs both, because the HLT's pixel reconstruction reads nothing
+but raw data. `SiPixelDigitizerAlgorithm` fetches it too, unconditionally,
+but dereferences it only behind conditions that are off here: one needs
+`KillBadFEDChannels`, the other fires only for ROCs a quality payload marks
+bad.
 
-A real map cannot be built in this release anyway.
+The real map cannot be built in this release.
 `SiPixelFedCablingMapBuilder` needs an ASCII module-to-link description,
 and the only ones shipped are phase-0, in
 `CalibTracker/SiPixelConnectivity/test`, which this build does not install.
 The phase-1 file the 2018 detector would need,
 `pixelToLNK.ascii_phase1_v1`, is named by the release's own writer
-configuration and is not shipped with it — the same phase-0/phase-1 gap as
-the Lorentz angle above, in a place where it cannot be closed from the
-geometry.
+configuration and is not shipped with it; the real map lives in the
+conditions database.
 
-So `plugins/PixelCablingMapWriter.cc` writes an explicitly empty map. That
-is the honest option: it cannot be mistaken for a real cabling
-description, and if either guarded branch were ever reached,
-`pathToDetUnit` returns an empty vector and the loops do nothing rather
-than reading a map for the wrong detector.
+So `plugins/PixelCablingMapWriter.cc` builds one from the geometry, with
+the shape of the phase-1 readout: FEDs from 1200, up to 48 links per FED
+and 8 chips per link (what the HLT's unpacker is sized for), each module's
+16 chips on two links of its own. It is not the detector's cabling; it is a
+valid one, which is all a round trip through the raw format needs - what a
+chip's position in its module means for the pixel coordinates is not in
+the map but derived from the module, the same way by the packer and the
+unpacker. On 10_6, which builds neither the packers nor the HLT, the map
+stays empty, so it cannot be mistaken for a cabling description.
+
+The HLT's pixel clustering also calibrates every ADC count through a gain
+and pedestal per column, from a payload whose fake source is phase-0 like
+the others above. The conditions job writes a flat one for every phase-1
+module with CMS's own builder (`SiPixelCondObjForHLTBuilder`), and the HLT
+job sets the conversion to electrons so that it gives back the digitiser's
+135 electrons per ADC count.
 
 ## Two upstream bugs found on the way
 

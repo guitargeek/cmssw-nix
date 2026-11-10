@@ -251,7 +251,7 @@ process.simConditions = cms.ESSource(
         ),
         cms.PSet(
             record=cms.string("SiPixelFedCablingMapRcd"),
-            tag=cms.string("SiPixelFedCablingMap_empty"),
+            tag=cms.string("SiPixelFedCablingMap_sim"),
         ),
     ),
 )

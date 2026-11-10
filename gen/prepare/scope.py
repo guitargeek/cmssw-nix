@@ -444,9 +444,8 @@ namespace reco {
             return src
         edit(path, fix_pfecal)
 
-# SONIC (Triton) producers and the DNN-based tau/muon modules. The DNN muon
-# seeder goes either way: it also needs the phase-2 track-trigger
-# associations (below).
+# SONIC (Triton) producers, and without TensorFlow the DNN-based tau and
+# muon modules.
 for path, patterns in [
     ("cmssw/RecoEcal/EgammaClusterAlgos", ["/interface/SCEnergyCorrectorDRN.*",
                                            "/src/SCEnergyCorrectorDRN.*"]),
@@ -456,7 +455,7 @@ for path, patterns in [
                                  ["/plugins/DeepTauId*.cc", "/interface/DeepTauId*.h",
                                   "/interface/DeepTauScaling.h"]),
     ("cmssw/RecoMET/METPUSubtraction", ["/plugins/DeepMETSonicProducer.cc"]),
-    ("cmssw/RecoMuon/TrackerSeedGenerator", ["/plugins/TSGForOIDNN.*"]),
+    ("cmssw/RecoMuon/TrackerSeedGenerator", [] if with_tensorflow else ["/plugins/TSGForOIDNN.*"]),
 ]:
     if not os.path.isdir(path):
         continue
@@ -465,8 +464,8 @@ for path, patterns in [
             os.remove(f)
     for bf in [path + "/BuildFile.xml", path + "/plugins/BuildFile.xml"]:
         drop_tool_deps(bf, PRUNED_DEPS)
-# the DNN muon seeder was the only user of the phase-2 track-trigger
-# associations (which need the conifer external)
+# declared, but used by no source of the package (which needs only the
+# track-trigger data formats); the associations need the conifer external
 drop_tool_deps("cmssw/RecoMuon/TrackerSeedGenerator/BuildFile.xml",
                ["SimTracker/TrackTriggerAssociation"])
 drop_tool_deps("cmssw/RecoMuon/TrackerSeedGenerator/plugins/BuildFile.xml",

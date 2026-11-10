@@ -467,6 +467,22 @@
         "type": "github"
       }
     },
+    "recomuon-seeding-data": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1716910614,
+        "narHash": "sha256-RWQ2Ce3k5hHAIW3oAyV70cpWpUaq5/CywW5he7gBY2E=",
+        "owner": "cms-data",
+        "repo": "RecoMuon-TrackerSeedGenerator",
+        "rev": "7297a9e0cf9ba9265c30fce352b81ad9559949b3",
+        "type": "github"
+      },
+      "original": {
+        "owner": "cms-data",
+        "repo": "RecoMuon-TrackerSeedGenerator",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "alpaka-src": "alpaka-src",
@@ -497,6 +513,7 @@
         "nixpkgs": "nixpkgs",
         "nixpkgs-2205": "nixpkgs-2205",
         "pythia8-src": "pythia8-src",
+        "recomuon-seeding-data": "recomuon-seeding-data",
         "sipixel-templates-data": "sipixel-templates-data",
         "utm-src": "utm-src"
       }
