@@ -49,14 +49,20 @@ the same thing on Linux. The ones worth knowing about:
   exports protobuf's inline code as weak definitions, which dyld merges
   with those of any other protobuf in the process. So there is one
   protobuf, TensorFlow's version, for the release, ONNX Runtime and
-  TensorFlow alike ([flake.nix](../flake.nix)).
+  TensorFlow alike ([flake.nix](../flake.nix)). The abseil under it is
+  TensorFlow's version as well, but there the same version is not enough:
+  abseil's per-thread semaphore hooks are weak C functions, and bound to
+  the other copy they lose wakeups, so multi-threaded jobs that run
+  TensorFlow models hung. The flake's abseil gives them names of its own.
 * **Fortran COMMON blocks** are not merged across dylibs as they are
   across ELF shared objects: Tauola++ is built as one combined library
   ([pkgs/tauolapp.nix](../pkgs/tauolapp.nix)).
 * **Bare library names do not resolve.** `dlopen("libfoo.so")` searches
-  only `DYLD_LIBRARY_PATH`, which SIP strips from protected processes; the
-  DD4hep plugin service and the hls4ml model loader are patched to search
-  the paths the release sets up.
+  `DYLD_LIBRARY_PATH`, which SIP strips from protected processes, and the
+  run paths of the calling library and of the executable — nothing the
+  release sets up. The DD4hep plugin service and the hls4ml model loader
+  are patched to search the paths the release sets up; Pythia's LHAPDF
+  plugin is found on the run path of `libpythia8`, which the flake repairs.
 * **Case-insensitive filesystems**, the nix store included: the generated
   `*_cfi.py` files go into a `cfipython/` tree of their own (as with
   scram), because a generated `siStrip..._cfi.py` and a handwritten

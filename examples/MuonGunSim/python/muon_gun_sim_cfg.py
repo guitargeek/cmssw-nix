@@ -113,7 +113,7 @@ del process.VtxSmeared
 # because a muon crossing the detector is a hadronic-list question either way.
 process.load("SimG4Core.Application.g4SimHits_cfi")
 
-# --- the two forward shower libraries we cannot ship ------------------------
+# --- the two forward shower libraries the release lacks ---------------------
 # g4SimHits_cfi names two data files that are not in the release tarball:
 #
 #   SimG4CMS/Calo/data/HFShowerLibrary_oldpmt_noatt_eta4_16en_v3.root
@@ -122,7 +122,9 @@ process.load("SimG4Core.Application.g4SimHits_cfi")
 # They are pre-generated shower libraries for HF and Castor, distributed
 # separately. The download.url files in the release point at cmsdoc.cern.ch,
 # which now sits behind CERN SSO, and the cms-data/SimG4CMS-Calo repository is
-# empty - so there is no way to fetch them here.
+# empty. (cmsdist builds them from tarballs on cmsrep.cern.ch; the flake takes
+# the Castor one and Run 2's HF one from there, but only into the 20_1
+# with-reco-data release, not into the default releases this example uses.)
 #
 # This is not optional to work around: edm::FileInPath resolves when the
 # python configuration is translated into the C++ ParameterSet, before any

@@ -159,9 +159,10 @@ frontier client, cms-md5, HepPDT, lwtnn, Pythia 8 (the CMS fork, for 10_6), the 
 HLS headers, the hls4ml emulator interface and the L1 trigger's hls4ml
 models, DD4hep, classlib, the L1 menu library utm, vdt, Tauola++, the
 TensorFlow C++ API out of its wheel, and a standalone Minuit2 for the
-10_6-era ROOT. The cms-data the standard Run 3 sequences read (some 2 GB)
-is not part of the default release: `cmssw_20_1-with-reco-data` is the same
-build with it merged in ([pkgs/cmssw-release.nix](pkgs/cmssw-release.nix)).
+10_6-era ROOT. The cms-data the standard sequences read (some 1.5 GB), and
+the shower libraries a Run 2 simulation reads (0.9 GB), are not part of the
+default release: `cmssw_20_1-with-reco-data` is the same build with them
+merged in ([pkgs/cmssw-release.nix](pkgs/cmssw-release.nix)).
 
 It is the successor of an earlier Arch Linux PKGBUILD experiment: the
 `BuildFile.xml` → `CMakeLists.txt` conversion script from there lives on
@@ -181,8 +182,9 @@ echo $CMSSW_BASE   # -> /nix/store/...-cmssw-CMSSW_20_1_0_pre4
 nix build .#cmssw_10_6
 nix develop .#cmssw_10_6
 
-# 20_1 with the cms-data the standard Run 3 sequences read (some 2 GB),
-# for jobs that cmsDriver.py writes (see examples/CmsDriverChain)
+# 20_1 with the cms-data the standard sequences read and the Run 2 shower
+# libraries (some 2.4 GB), for jobs that cmsDriver.py writes (see
+# examples/CmsDriverChain)
 nix develop .#with-reco-data
 ```
 

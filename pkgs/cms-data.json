@@ -31,6 +31,10 @@
     "tag": "V01-07-01",
     "hash": "sha256-poQ0iZ8zcSyvuvdUw7zevz8FGCiIkeCIQgMmrerN7co="
   },
+  "PhysicsTools/PatUtils": {
+    "tag": "V00-05-00",
+    "hash": "sha256-BQPZ6BKIChBg/b2Xvgsuecj4z8SjKKFmCH4lk1DDAqs="
+  },
   "RecoBTag/CTagging": {
     "tag": "V01-00-03",
     "hash": "sha256-i5EmW4lCvUSuqf28GrIRjUGmq+SBylOzFool5sFGiIc="

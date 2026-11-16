@@ -85,8 +85,11 @@ SimG4CMS/Forward/data/CastorShowerLibrary_CMSSW500_Standard.root
 These are pre-generated shower libraries for HF and Castor, distributed
 separately. The `download.url` stubs in the release point at
 `cmsdoc.cern.ch`, which now sits behind CERN SSO, and the
-`cms-data/SimG4CMS-Calo` repository is empty — there is no way to fetch them
-here.
+`cms-data/SimG4CMS-Calo` repository is empty. cmsdist builds them from
+tarballs on `cmsrep.cern.ch`; the flake takes two libraries from there, the
+Castor one and Run 2's HF one, for a Run 2 simulation — into the 20_1
+`with-reco-data` release only, not the default releases this example runs
+against. The HF library above is not among them.
 
 Working around it is not optional: `edm::FileInPath` resolves when the python
 configuration is translated into the C++ `ParameterSet`, before any module is
@@ -97,9 +100,7 @@ parameterised showers.
 
 That costs this example nothing — a muon in `|eta| < 0.8` never reaches HF
 (`|eta| > 3`) or Castor (`|eta| > 5`) — but it does mean **forward
-calorimeter simulation is not exercised anywhere in this flake**, and any
-later stage that needs realistic HF showers will need those files from a
-machine with CERN credentials.
+calorimeter simulation is not exercised by any of this flake's checks**.
 
 Switching the libraries off is more delicate than it looks, in two ways.
 

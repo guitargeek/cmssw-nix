@@ -5,9 +5,10 @@
 # the cms-data it reads (pkgs/cms-data.nix): <out> mirrors <build>, with each
 # data tree's <Subsystem>/<Package>/data merged into
 # src/<Subsystem>/<Package>/data, where scram puts them too, and a setup
-# hook that names <out>. The data is on CMSSW_SEARCH_PATH that way and in
-# the release area, which is where edm::FileInPath accepts it: it knows one
-# data area besides the release (CMSSW_DATA_PATH), not a list of them.
+# hook that names <out>, as the release and as the data area. The data is on
+# CMSSW_SEARCH_PATH that way and in the release area, which is where
+# edm::FileInPath accepts it: it knows one data area besides the release
+# (CMSSW_DATA_PATH), not a list of them.
 #
 # Everything is linked a directory at a time: FileInPath refuses a file that
 # is a symbolic link (it may link directories on the way). Only where two
@@ -103,5 +104,16 @@ for p in "${!data[@]}"; do
   merge "$out/src/$p/data" "${srcs[@]}"
 done
 
+# The build's setup hook, for <out> - and with <out> as the data area
+# (CMSSW_DATA_PATH), which the build leaves unset. A file's stored parameter
+# sets give each FileInPath relative to the area it was found in (the
+# user's, the release or the data area), and opening the file decodes them:
+# an entry of the data area throws "Environment Variable CMSSW_DATA_PATH is
+# not set" without it, where the other two areas have a placeholder. Such
+# entries are written where CMSSW_DATA_PATH is set and data lies on the
+# search path under it. FileInPath tries the release before the data area,
+# so this release's files are still found as release files: what jobs write
+# does not change.
 mkdir -p "$out/nix-support"
 sed "s|$build|$out|g" "$build/nix-support/setup-hook" > "$out/nix-support/setup-hook"
+echo "export CMSSW_DATA_PATH=$out" >> "$out/nix-support/setup-hook"

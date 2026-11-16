@@ -75,20 +75,22 @@ Two things to know about it:
   and with the client's default timeouts (5 s to connect, 10 s to read)
   step 3 failed on them in two runs out of three; the configuration raises them to
   30 and 60 s. A run can still fail on a dropped connection; run it again.
-* **The forward shower libraries.** The HF and Castor shower libraries are
-  not on cms-data; step 1 switches them off (`--customise_commands`), as
-  [MuonGunSim](../MuonGunSim) does. Nothing in this sample reaches the
-  forward calorimeters.
+* **The forward shower libraries.** The release this job runs against has
+  Run 2's HF and Castor shower libraries, not the Run 3 HF library a
+  `Run3_2024` simulation reads; step 1 switches the libraries off
+  (`--customise_commands`), as [MuonGunSim](../MuonGunSim) does. Nothing in
+  this sample reaches the forward calorimeters.
 
 ## The data
 
-The standard sequences read some 2 GB of trained models and weight files
+The standard sequences read some 1.5 GB of trained models and weight files
 from cms-data — b-tagging, e/gamma identification, DeepTau, DeepMET, the
 NanoAOD MVAs, the Phase-2 L1 trigger's models that the configuration names
 even in a Run 3 job. They are not in the default release:
-`cms-data-reco_20_1` holds the 30 repositories at the versions cmsdist
-builds 20_1_0_pre4 with ([pkgs/cms-data.json](../../pkgs/cms-data.json)),
-and this job's check (`"data"` in [jobs.json](../jobs.json)) and the
+`cms-data-reco_20_1` holds the 31 repositories at the versions cmsdist
+builds 20_1_0_pre4 with ([pkgs/cms-data.json](../../pkgs/cms-data.json))
+and the shower libraries a Run 2 simulation reads; this job's check
+(`"data"` in [jobs.json](../jobs.json)) and the
 `with-reco-data` dev shell use the release with it merged into the release
 area (`cmssw_20_1-with-reco-data`,
 [pkgs/cmssw-release.nix](../../pkgs/cmssw-release.nix)): the same build,

@@ -284,7 +284,22 @@
           # with, which is nixpkgs'. The 10_6 recipe's setup hook is added so
           # PYTHIA8DATA points at the xmldoc directory the generator reads at
           # startup.
+          #
+          # Pythia's Makefile links its library with the run path
+          # "../lib:<prefix>/lib": two directories to ELF, one that does not
+          # exist to Mach-O. On darwin nothing then finds the LHAPDF plugin,
+          # which libpythia8 dlopens by its bare name whenever a tune
+          # prefers an LHAPDF set (Tune:preferLHAPDF = 2, in every CMS
+          # fragment): dyld looks for a bare name on the run path of the
+          # library calling dlopen, and resolves the plugin's own
+          # @rpath/libpythia8.dylib through it too. Every Pythia job with a
+          # CMS tune failed to set up its PDF. The prefix alone is the run
+          # path that was meant.
           pythia8_201 = pkgs.pythia.overrideAttrs (old: {
+            postPatch = (old.postPatch or "") + pkgs.lib.optionalString isDarwin ''
+              substituteInPlace Makefile \
+                --replace-fail '-Wl,-rpath,../lib:$(PREFIX_LIB)' '-Wl,-rpath,$(PREFIX_LIB)'
+            '';
             postInstall = (old.postInstall or "") + ''
               test -f $out/share/Pythia8/xmldoc/Index.xml
               mkdir -p $out/nix-support
@@ -292,14 +307,41 @@
             '';
           });
 
-          # The cms-data of the standard Run 3 sequences, outside the release
-          # (pkgs/cms-data.nix), for examples/CmsDriverChain: the models and
-          # weight files of the reconstruction, PAT and NanoAOD, at the
-          # versions cmsdist's data/cmsswdata.txt gives for CMSSW_20_1_0_pre4
+          # The forward calorimeters' shower libraries a Run 2 simulation
+          # reads: Geometry/HcalSimData's HFParameters_cff picks the HF one
+          # for every run2_common era, and g4SimHits names the CASTOR one in
+          # every era. edm::FileInPath resolves both as the configuration is
+          # read, so without them the job does not start. They are not on
+          # cms-data's GitHub (the release's download.url stubs point at
+          # cmsdoc.cern.ch, now behind CERN SSO): cmsdist builds them from
+          # tarballs on cmsrep.cern.ch, here at the versions of its
+          # data/cmsswdata.txt for CMSSW_20_1_0_pre4 (the Forward tarball's
+          # URL carries no version, there as here). Of the HF tarball's
+          # 2.7 GB, which has the Run 3 libraries too, only the Run 2 one is
+          # kept (343 MB).
+          cms-data-tarball = pkgs.callPackage ./pkgs/cms-data-tarball.nix { };
+          showerlib-hf-run2 = cms-data-tarball {
+            name = "HFShowerLibrary-run2";
+            url = "https://cmsrep.cern.ch/cmssw/download/data/data-SimG4CMS-Calo-V03-05-00.tar.gz";
+            files = [ "HFShowerLibrary_npmt_noatt_eta4_16en_v4.root" ];
+            hash = "sha256-UJG6zRbiPGYZJ55NdaYvwMo04xSwtwt2vEuIkZQxiIY=";
+          };
+          showerlib-castor = cms-data-tarball {
+            name = "CastorShowerLibrary";
+            url = "https://cmsrep.cern.ch/cmssw/download/data/SimG4CMS-Forward.tar.gz";
+            files = [ "CastorShowerLibrary_CMSSW500_Standard.root" ];
+            hash = "sha256-he7nXU//HPinzcnnV+4AE9Mci/J/zu/6vuQk3Zcm0hg=";
+          };
+
+          # The cms-data of the standard sequences, outside the release
+          # (pkgs/cms-data.nix), for examples/CmsDriverChain and the
+          # with-reco-data shell: the models and weight files of the
+          # reconstruction, PAT and NanoAOD, at the versions cmsdist's
+          # data/cmsswdata.txt gives for CMSSW_20_1_0_pre4
           # (pkgs/cms-data.json; scripts/update-cms-data.py moves them to
-          # another release). L1TGlobal is the release's input (the same
-          # commit as cmsdist's V00-04-00); the release installs only the
-          # 2022 menu of it.
+          # another release), and the Run 2 shower libraries above.
+          # L1TGlobal is the release's input (the same commit as cmsdist's
+          # V00-04-00); the release installs only the 2022 menu of it.
           cms-data-reco_201 = pkgs.callPackage ./pkgs/cms-data.nix {
             name = "cms-data-reco-20_1";
             repos = pkgs.lib.mapAttrsToList (path: r: {
@@ -311,7 +353,11 @@
                 inherit (r) hash;
               };
             }) (builtins.fromJSON (builtins.readFile ./pkgs/cms-data.json))
-            ++ [ { path = "L1Trigger/L1TGlobal"; src = l1tglobal-data; } ];
+            ++ [
+              { path = "L1Trigger/L1TGlobal"; src = l1tglobal-data; }
+              { path = "SimG4CMS/Calo"; src = showerlib-hf-run2; }
+              { path = "SimG4CMS/Forward"; src = showerlib-castor; }
+            ];
           };
 
           # Tauola++ with TauSpinner (cmsdist's tauolapp 1.1.8), for
@@ -460,7 +506,25 @@
           # initializers. Same version and abseil, and the coalescing is
           # harmless. onnxruntime links protobuf too (its protoc is a build
           # tool of its own, and it builds its own abseil from the source).
-          abseil-cpp-tf = pkgs.abseil-cpp_202508;
+          #
+          # Harmless for everything but the hooks of abseil's per-thread
+          # semaphore (AbslInternalPerThreadSem{Init,Post,Poke,Wait}): C
+          # functions, outside the versioned namespace that keeps the two
+          # abseils' C++ apart, and defined weak, so dyld binds TensorFlow's
+          # calls to this copy's. Wait() blocks on the waiting thread's
+          # identity in this copy's thread-local storage, while TensorFlow's
+          # Mutex::unlock posts the one in its own: the wakeup is lost, and
+          # a job running TensorFlow models on several threads (DeepMET,
+          # DeepCore) hangs the first time one of them has to wait for a
+          # lock - a 4-thread RECO within its first hundred events. Names
+          # of their own keep each copy on its own hooks; nothing outside
+          # abseil calls them.
+          abseil-cpp-tf = pkgs.abseil-cpp_202508.overrideAttrs (old: {
+            postPatch = (old.postPatch or "") + ''
+              grep -rl AbslInternalPerThreadSem absl \
+                | xargs sed -i 's/AbslInternalPerThreadSem/AbslInternalPerThreadSemNixpkgs/g'
+            '';
+          });
           protobuf-tf = pkgs.protobuf_31.override { abseil-cpp = abseil-cpp-tf; };
           onnxruntime-tf = (pkgs.onnxruntime.override {
             protobuf = protobuf-tf;
@@ -598,15 +662,17 @@
           # hls, whose ap_int.h DataFormats/HLTReco's trigger object collections
           # include (through the Phase-2 GT candidate), so any module reading
           # HLT filter results does.
-          extraPackages_201 = [ pkgs.onetbb pkgs.fmt coral classlib hls pythia8_201 geant4_201 geant4-data_201 cicada axol1tl emtf-nn pkgs.lhapdf.pdf_sets.NNPDF31_nnlo_hessian_pdfas ];
+          extraPackages_201 = [ pkgs.onetbb pkgs.fmt coral classlib hls pythia8_201 geant4_201 geant4-data_201 cicada axol1tl emtf-nn pkgs.lhapdf.pdf_sets.NNPDF31_nnlo_hessian_pdfas pkgs.lhapdf.pdf_sets.NNPDF23_lo_as_0130_qed ];
           # geant4-data is here for its setup hook alone: the ten G4*DATA
           # variables have to be in the environment of anything that runs the
           # simulation. It deliberately does not go in gen/setup-hook.sh, which
           # both releases share - putting it there would invalidate the 20_1
           # build for a variable only 10_6 uses. cicada, axol1tl and emtf-nn
           # likewise: the L1 emulation finds its hls4ml models on
-          # LD_LIBRARY_PATH. And the NNPDF3.1 set on LHAPDF_DATA_PATH, which
-          # NanoAOD's TauSpinner table initialises LHAPDF with.
+          # LD_LIBRARY_PATH. And two PDF sets on LHAPDF_DATA_PATH: NNPDF3.1,
+          # which NanoAOD's TauSpinner table initialises LHAPDF with, and the
+          # NNPDF2.3 QCD+QED LO set of the CUETP8M1 tune, which Pythia takes
+          # from LHAPDF in the Run 2 fragments (Tune:preferLHAPDF = 2).
           extraPackages_10_6 = [ pkgs2205.tbb coral_2205 pythia8_2205 geant4_10_4 geant4-data ];
 
           # The cms-data example jobs can ask for on top of their release's
@@ -668,8 +734,8 @@
             default = shellOf releases."20_1";
             cmssw_10_6_30 = shellOf releases."10_6";
 
-            # with the cms-data of the standard Run 3 sequences (some 2 GB):
-            # what cmsDriver.py's RECO, PAT and NANO steps read
+            # with the cms-data of the standard sequences (some 2.4 GB): what
+            # cmsDriver.py's RECO, PAT and NANO steps read, and a Run 2 SIM
             with-reco-data = makeUserShell pkgs cmssw-with-reco-data root extraPackages_201;
 
             # Environments for hacking on the CMSSW build itself: all the

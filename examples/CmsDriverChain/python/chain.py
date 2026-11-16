@@ -20,8 +20,9 @@ import FWCore.ParameterSet.Config as cms
 COMMON = ["--conditions", "auto:phase1_2024_realistic", "--era", "Run3_2024",
           "--geometry", "DB:Extended", "--no_exec"]
 
-# The HF and Castor shower libraries are not on cms-data (and not in the
-# release): switch them off and point their file names, which must resolve
+# The Run 3 HF shower library is not on cms-data, nor in the release (which
+# has Run 2's, and the Castor one, from cmsdist's tarballs; see flake.nix):
+# switch the libraries off and point their file names, which must resolve
 # even so, at a file that ships. HF (|eta| > 3) and Castor (|eta| > 5) fall
 # back to the full simulation and the parameterised showers; a 10 GeV muon
 # never gets there. See examples/MuonGunSim/README.md. (cmsDriver splits the
