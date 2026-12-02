@@ -92,20 +92,20 @@
     "hash": "sha256-F+R8TEgf53Dnu0fhANrn1Jw0RSZcxvUe/u/dXYVeoCM="
   },
   "RecoTauTag/TrainingFiles": {
-    "tag": "V00-11-00",
-    "hash": "sha256-QyHC9UYmkd64nXaTT9eZGIOIQGrTsHuK1bmpZYv3TNc="
+    "tag": "V00-11-01",
+    "hash": "sha256-mkAncZIxpDLJcZAtn6jvpfdKxUJzRXlBHUW4LiS4QRA="
   },
   "RecoTracker/DisplacedRegionalTracking": {
     "tag": "V00-01-00",
     "hash": "sha256-hOiNVIA/YE2yXW8V72xKrAHU9WXefo3i5TfkurR+wX0="
   },
   "RecoTracker/FinalTrackSelectors": {
-    "tag": "V01-06-01",
-    "hash": "sha256-8nSBNSB4czmwhALJ64XknSYX3i9+E2xmfjjaBvS8Fgk="
+    "tag": "V01-06-02",
+    "hash": "sha256-CO5KvhvRmI6c7kNcobUhaZOletShko2QfswOaZDdyU8="
   },
   "RecoTracker/MkFit": {
-    "tag": "V00-20-00",
-    "hash": "sha256-mefQfpl/nOLEpDDylrzbJzYdAawFYd2xtNW5dwQV65M="
+    "tag": "V00-20-02",
+    "hash": "sha256-F32L2ijHw8BUpgD212EMUtPW3NekpMgm9VjMHUcAfeU="
   },
   "RecoTracker/TkSeedGenerator": {
     "tag": "V00-03-00",

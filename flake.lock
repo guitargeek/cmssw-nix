@@ -122,17 +122,17 @@
     "cmssw-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1791708997,
-        "narHash": "sha256-vQE2jrdilXSK89gp6wktFq5svkK5A02C4gjN6p1DJN8=",
+        "lastModified": 1795352201,
+        "narHash": "sha256-qfwPNiYbUfope/L4NOL4X+yKiw0EB+d828Gsz946bsk=",
         "owner": "cms-sw",
         "repo": "cmssw",
-        "rev": "d98d8f879545d833baf4e4e4a92d744faf0cb63b",
+        "rev": "ee4ad2ec9cfe861f354e0bb8b7ad5e08ee92b139",
         "type": "github"
       },
       "original": {
         "owner": "cms-sw",
-        "ref": "CMSSW_20_1_0_pre4",
         "repo": "cmssw",
+        "rev": "ee4ad2ec9cfe861f354e0bb8b7ad5e08ee92b139",
         "type": "github"
       }
     },
@@ -515,7 +515,8 @@
         "pythia8-src": "pythia8-src",
         "recomuon-seeding-data": "recomuon-seeding-data",
         "sipixel-templates-data": "sipixel-templates-data",
-        "utm-src": "utm-src"
+        "utm-src": "utm-src",
+        "xtd-src": "xtd-src"
       }
     },
     "sipixel-templates-data": {
@@ -551,6 +552,23 @@
         "ref": "utm_0.14.1",
         "repo": "utm",
         "type": "gitlab"
+      }
+    },
+    "xtd-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1768483289,
+        "narHash": "sha256-aiuNkcS3dETl/mrVMQhtAo9nzLmJdCLsfUBA7+PofgU=",
+        "owner": "cms-patatrack",
+        "repo": "xtd",
+        "rev": "fdcc02011bbb1941f6b2c1226a9983a77d5a056e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "cms-patatrack",
+        "repo": "xtd",
+        "rev": "fdcc02011bbb1941f6b2c1226a9983a77d5a056e",
+        "type": "github"
       }
     }
   },

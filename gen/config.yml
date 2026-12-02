@@ -402,6 +402,8 @@ subsystems:
           # include them without declaring the package
           - Histograms
           - FTLDigi
+          # the MTD digis' SoA, which the MTD local reconstruction converts to
+          - FTLDigiSoA
           - L1TCalorimeterPhase2
     DetectorDescription:
         whitelist:
@@ -898,6 +900,9 @@ subsystems:
           - Interpolation
           - Layers
           - ParametrizedEngine
+          # header-only, with the xtd tool: the field the mkFit geometry
+          # producer hands to its propagation
+          - Portable
           - Records
           - UniformEngine
           - VolumeBasedEngine

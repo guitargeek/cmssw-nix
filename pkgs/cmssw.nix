@@ -25,6 +25,8 @@
 , cxxStandard ? "20"
 # alpaka headers (20_1-era): CMSSW_WITH_ALPAKA, the serial backend
 , alpaka-src ? null
+# the header-only xtd math functions (20_1-era)
+, xtd-src ? null
 # The optional externals, by the name in optionalExternals below: whatever
 # a release passes here goes into buildInputs and switches on its tool block
 # in gen/CMakeLists.txt (CMSSW_WITH_<flag>). Only what is passed is used:
@@ -92,6 +94,7 @@ let
     { name = "utm"; flag = "UTM"; }
     # the streamer file format, and the Geners archives
     { name = "zstd"; flag = "ZSTD"; }
+    { name = "lz4"; flag = "LZ4"; }
     { name = "bzip2"; flag = "BZ2LIB"; }
     # the DQM histogram file format, regenerated with this protoc (also in
     # nativeBuildInputs)
@@ -106,6 +109,9 @@ let
     # the reconstruction's networks (20_1)
     { name = "onnxruntime"; flag = "ONNXRUNTIME"; inputs = p: [ p p.dev ]; }
     { name = "xgboost"; flag = "XGBOOST"; }
+    # the OpenMP runtime XGBoost was built against, where it is not the
+    # compiler's own (LLVM's libomp on darwin)
+    { name = "openmp"; flag = "OPENMP"; }
     # without it, gen/prepare prunes the TensorFlow users
     { name = "tensorflow-cc"; flag = "TENSORFLOW"; }
     # the tau decays and NanoAOD's TauSpinner table; pruned without it
@@ -241,6 +247,7 @@ stdenv.mkDerivation {
       -DCMSSW_CXX_STANDARD=${cxxStandard} \
       ${lib.optionalString (alpaka-src != null)
         "-DCMSSW_WITH_ALPAKA=ON -Dalpaka_INCLUDE_DIRECTORIES=${alpaka-src}/include"} \
+      ${lib.optionalString (xtd-src != null) "-Dxtd_INCLUDE_DIRECTORIES=${xtd-src}/include"} \
       ${lib.concatMapStrings (e: "-DCMSSW_WITH_${e.flag}=ON ") (lib.filter (e: e.flag != null) presentExternals)} \
       -DCMSSW_VERSION=${version} \
       -DCMSSW_BUILD_BIN=ON \

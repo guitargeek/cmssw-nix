@@ -5,8 +5,10 @@ with the `CMSSW_10_6_30` package of this flake: prints the `pat::Muon`
 kinematics, the leading `pat::Jet`s with their DeepCSV b-tag discriminant,
 and the `reco::GenParticle` multiplicity of each event.
 
-This example needs the 10_6 dev shell (`nix develop .#cmssw_10_6_30`) — the
-`pat::` data formats are not part of the `CMSSW_20_1_0_pre4` package.
+This example needs the 10_6 dev shell (`nix develop .#cmssw_10_6_30`): the
+20_1 package has the `pat::` data formats too, but cannot read the products
+of 10_6-era files (`DictionaryNotFound`: the classes have since moved into
+versioned I/O namespaces).
 
 ## Getting a file
 

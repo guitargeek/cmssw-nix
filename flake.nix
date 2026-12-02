@@ -9,8 +9,10 @@
     # the tbb::task API that old FWCore needs, python 3.9.
     nixpkgs-2205.url = "github:NixOS/nixpkgs/nixos-22.05";
 
+    # CMSSW master as of 2026-11-22 (six commits after the integration build
+    # CMSSW_20_1_X_2026-11-22-0000, past 20_1_0_pre5); version below
     cmssw-src = {
-      url = "github:cms-sw/cmssw/CMSSW_20_1_0_pre4";
+      url = "github:cms-sw/cmssw/ee4ad2ec9cfe861f354e0bb8b7ad5e08ee92b139";
       flake = false;
     };
 
@@ -21,6 +23,13 @@
 
     alpaka-src = {
       url = "github:alpaka-group/alpaka/2.2.0";
+      flake = false;
+    };
+
+    # header-only portable math functions (the 20_1 TICL geometry): the
+    # commit cmsdist's xtd.spec builds
+    xtd-src = {
+      url = "github:cms-patatrack/xtd/fdcc02011bbb1941f6b2c1226a9983a77d5a056e";
       flake = false;
     };
 
@@ -180,7 +189,7 @@
     };
   };
 
-  outputs = { self, nixpkgs, nixpkgs-2205, cmssw-src, cmssw-10_6-src, alpaka-src, cms-md5-src, cms-md5-2-src, classlib-src, utm-src, hls4ml-emulator-extras-src, cicada-src, axol1tl-src, emtf-nn-src, coral-src, ecal-deadchannel-data, ecal-trivialcond-data, magfield-data, magfield-data-10_6, l1tmuon-data, l1tglobal-data, fastsim-rechit-data, sipixel-templates-data, recomuon-seeding-data, heppdt-src, pythia8-src, lwtnn-src, dd4hep-src, hls-src, frontier-src, geant4-10_4-src, g4hepem-src, ... }@inputs:
+  outputs = { self, nixpkgs, nixpkgs-2205, cmssw-src, cmssw-10_6-src, alpaka-src, xtd-src, cms-md5-src, cms-md5-2-src, classlib-src, utm-src, hls4ml-emulator-extras-src, cicada-src, axol1tl-src, emtf-nn-src, coral-src, ecal-deadchannel-data, ecal-trivialcond-data, magfield-data, magfield-data-10_6, l1tmuon-data, l1tglobal-data, fastsim-rechit-data, sipixel-templates-data, recomuon-seeding-data, heppdt-src, pythia8-src, lwtnn-src, dd4hep-src, hls-src, frontier-src, geant4-10_4-src, g4hepem-src, ... }@inputs:
     let
       systems = [ "x86_64-linux" "aarch64-darwin" ];
 
@@ -315,7 +324,7 @@
           # cms-data's GitHub (the release's download.url stubs point at
           # cmsdoc.cern.ch, now behind CERN SSO): cmsdist builds them from
           # tarballs on cmsrep.cern.ch, here at the versions of its
-          # data/cmsswdata.txt for CMSSW_20_1_0_pre4 (the Forward tarball's
+          # data/cmsswdata.txt for CMSSW_20_1_X (the Forward tarball's
           # URL carries no version, there as here). Of the HF tarball's
           # 2.7 GB, which has the Run 3 libraries too, only the Run 2 one is
           # kept (343 MB).
@@ -337,7 +346,7 @@
           # (pkgs/cms-data.nix), for examples/CmsDriverChain and the
           # with-reco-data shell: the models and weight files of the
           # reconstruction, PAT and NanoAOD, at the versions cmsdist's
-          # data/cmsswdata.txt gives for CMSSW_20_1_0_pre4
+          # data/cmsswdata.txt gives for the CMSSW_20_1_X integration builds
           # (pkgs/cms-data.json; scripts/update-cms-data.py moves them to
           # another release), and the Run 2 shower libraries above.
           # L1TGlobal is the release's input (the same commit as cmsdist's
@@ -550,8 +559,9 @@
 
           cmssw-build_201 = pkgs.callPackage ./pkgs/cmssw.nix {
             src = cmssw-src;
-            version = "CMSSW_20_1_0_pre4";
-            inherit alpaka-src cms-md5 root;
+            # named like an integration build, after the commit's time
+            version = "CMSSW_20_1_X_2026-11-22-1356";
+            inherit alpaka-src xtd-src cms-md5 root;
             tbb = pkgs.onetbb;
             pybind11 = pkgs.python3Packages.pybind11;
             # FWCore/ParameterSet parses doubles with std::from_chars, whose
@@ -573,7 +583,7 @@
             libclangPython = libclang-python;
             externals = {
               inherit (pkgs) cpu_features xercesc curl nlohmann_json gsl fastjet fastjet-contrib
-                openblas zstd bzip2 hepmc3 xgboost rivet yoda lhapdf highfive;
+                openblas zstd lz4 bzip2 hepmc3 xgboost rivet yoda lhapdf highfive;
               inherit coral vdt dd4hep hls hls4ml-emulator-extras classlib utm g4hepem tensorflow-cc tauolapp;
               heppdt = heppdt_201;
               lwtnn = lwtnn_201;
@@ -584,6 +594,10 @@
               onnxruntime = onnxruntime-tf;
               tinyxml2 = pkgs.tinyxml-2;
               pythia8 = pythia8_201;
+            } // pkgs.lib.optionalAttrs isDarwin {
+              # the OpenMP runtime nixpkgs builds XGBoost against on darwin
+              # (with gcc, it is gcc's own libgomp: gen/CMakeLists.txt)
+              openmp = pkgs.llvmPackages.openmp;
             };
           };
 

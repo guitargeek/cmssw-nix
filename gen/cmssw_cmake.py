@@ -168,6 +168,12 @@ def alpaka_backend_selected(value):
     return ALPAKA_BACKEND in value.split()
 
 
+def source_only(elem):
+    """A <use source_only="1"/> (or "true") needs the package's headers, not
+    its library."""
+    return elem.get("source_only") in ("1", "true")
+
+
 def for_this_target(elem, backend):
     """A <use for="alpaka/<backend>"/> belongs to that backend's library only."""
     f = elem.get("for")
@@ -277,7 +283,7 @@ def parse_elements(root_node, root, backend=None):
             if elem.get("ALPAKA_BACKENDS") is not None:
                 flags["ALPAKA_BACKENDS"] = elem.get("ALPAKA_BACKENDS")
         if elem.tag == "use" or elem.tag == "lib" and name(elem) != "1":
-            if elem.get("source_only") == "1" or not for_this_target(elem, backend):
+            if source_only(elem) or not for_this_target(elem, backend):
                 continue
             if elem.tag == "use":
                 note_tool(name(elem), root)
@@ -339,7 +345,7 @@ def get_global_dependencies(root_node, backend=None):
     global_dependencies = []
 
     for elem in root_node:
-        if elem.tag == "use" and elem.get("source_only") != "1" and for_this_target(elem, backend):
+        if elem.tag == "use" and not source_only(elem) and for_this_target(elem, backend):
             global_dependencies.append(name(elem))
         if elem.tag == "environment":
             for sub_elem in elem:

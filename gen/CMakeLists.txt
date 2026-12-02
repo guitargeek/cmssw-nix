@@ -113,6 +113,24 @@ if(CMSSW_WITH_ZSTD)
   find_library(zstd_LIBRARIES NAMES zstd REQUIRED)
   find_path(zstd_INCLUDE_DIRECTORIES NAMES zstd.h REQUIRED)
 endif()
+# lz4: the streamer file format's other compression (20_1)
+if(CMSSW_WITH_LZ4)
+  find_library(lz4_LIBRARIES NAMES lz4 REQUIRED)
+  find_path(lz4_INCLUDE_DIRECTORIES NAMES lz4.h REQUIRED)
+endif()
+# openmp: PhysicsTools/XGBoost sets the OpenMP thread count around loading a
+# model, so it needs omp.h and the runtime XGBoost itself uses - and, like
+# scram's tool, not -fopenmp, which could load a second runtime. nixpkgs
+# builds XGBoost with the stdenv compiler: on darwin clang, against LLVM's
+# libomp (an external); with gcc, against gcc's own libgomp, whose omp.h is
+# on gcc's built-in search path.
+if(CMSSW_WITH_OPENMP)
+  find_library(openmp_LIBRARIES NAMES omp REQUIRED)
+  find_path(openmp_INCLUDE_DIRECTORIES NAMES omp.h REQUIRED)
+elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  set(openmp_LIBRARIES gomp)
+endif()
+# xtd (header-only, passed in like alpaka's): -Dxtd_INCLUDE_DIRECTORIES
 # bzip2 (scram tool bz2lib): the Geners archives of the JetMET correction
 # tables
 if(CMSSW_WITH_BZ2LIB)
@@ -589,6 +607,12 @@ endif()
 # C++20 deprecated as soon as the standard does; libstdc++, which CMSSW is
 # written against, keeps most of them. 10_6 in particular still says
 # std::auto_ptr in three dozen places. libc++ keeps each of them on request.
+# It also has std::osyncstream, through which 20_1's FileInPath warns about
+# search path elements, only as an experimental feature. The driver's
+# -fexperimental-library would enable it, but also links libc++experimental,
+# which the SDK's libc++ that nixpkgs uses on darwin does not have. Defining
+# _LIBCPP_ENABLE_EXPERIMENTAL, as that flag does, is enough on its own:
+# std::osyncstream is header-only.
 # genreflex parses the same headers, so it gets the same list (below).
 set(CMSSW_STDLIB_DEFINITIONS "")
 if(APPLE)
@@ -601,7 +625,8 @@ if(APPLE)
     _LIBCPP_ENABLE_CXX20_REMOVED_BINDER_TYPEDEFS
     _LIBCPP_ENABLE_CXX20_REMOVED_NEGATORS
     _LIBCPP_ENABLE_CXX20_REMOVED_RAW_STORAGE_ITERATOR
-    _LIBCPP_ENABLE_CXX20_REMOVED_TYPE_TRAITS)
+    _LIBCPP_ENABLE_CXX20_REMOVED_TYPE_TRAITS
+    _LIBCPP_ENABLE_EXPERIMENTAL)
   add_compile_definitions(${CMSSW_STDLIB_DEFINITIONS})
 endif()
 list(TRANSFORM CMSSW_STDLIB_DEFINITIONS PREPEND "-D" OUTPUT_VARIABLE GENREFLEX_STDLIB_DEFINITIONS)
@@ -654,7 +679,9 @@ foreach(dir ${Boost_INCLUDE_DIRS} ${CLHEP_INCLUDE_DIRS} ${eigen_INCLUDE_DIRECTOR
         ${xgboost_INCLUDE_DIRECTORIES} ${pythia8_INCLUDE_DIRECTORIES}
         ${lhapdf_INCLUDE_DIRECTORIES} ${sigcpp_INCLUDE_DIRECTORIES}
         ${hls4mlEmulatorExtras_INCLUDE_DIRECTORIES} ${classlib_INCLUDE_DIRECTORIES}
-        ${protobuf_INCLUDE_DIRECTORIES} ${utm_INCLUDE_DIRECTORIES})
+        ${protobuf_INCLUDE_DIRECTORIES} ${utm_INCLUDE_DIRECTORIES}
+        ${lz4_INCLUDE_DIRECTORIES} ${openmp_INCLUDE_DIRECTORIES}
+        ${xtd_INCLUDE_DIRECTORIES})
   list(APPEND GENREFLEX_INCLUDE_LIST "-I${dir}")
 endforeach()
 list(REMOVE_DUPLICATES GENREFLEX_INCLUDE_LIST)

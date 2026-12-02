@@ -88,7 +88,7 @@ from cms-data — b-tagging, e/gamma identification, DeepTau, DeepMET, the
 NanoAOD MVAs, the Phase-2 L1 trigger's models that the configuration names
 even in a Run 3 job. They are not in the default release:
 `cms-data-reco_20_1` holds the 31 repositories at the versions cmsdist
-builds 20_1_0_pre4 with ([pkgs/cms-data.json](../../pkgs/cms-data.json))
+builds the 20_1_X integration builds with ([pkgs/cms-data.json](../../pkgs/cms-data.json))
 and the shower libraries a Run 2 simulation reads; this job's check
 (`"data"` in [jobs.json](../jobs.json)) and the
 `with-reco-data` dev shell use the release with it merged into the release

@@ -90,16 +90,17 @@ if os.path.exists(path):
             "lvCAST(nullptr), showerLibrary(nullptr) {")
     edit(path, fix_castor_shower_library)
 
-# --- a map iterator decremented past begin() (all versions) ---------------
+# --- a map iterator decremented past begin() (10_6) ------------------------
 # HcalPulseContainmentCorrection::getCorrection decrements the result of
 # upper_bound() before checking whether it is begin(), which it is for every
 # amplitude below the first tabulated point (1 fC) - and decrementing begin()
 # is undefined. libstdc++'s tree lands on its header node and the value is
 # never read in that branch; libc++'s walks off the tree and dereferences
 # null, killing every HBHE reconstruction that sees a small pulse. Only step
-# back when there is somewhere to step to.
+# back when there is somewhere to step to. (Fixed upstream in 20_1,
+# cms-sw/cmssw#52413.)
 path = "cmssw/CalibCalorimetry/HcalAlgos/src/HcalPulseContainmentCorrection.cc"
-if os.path.exists(path):
+if os.path.exists(path) and release_cycle < (11, 0):
     def no_decrement_past_begin(src):
         if "if (fclower != mCorFactors_.begin())" in src:
             return src
@@ -139,3 +140,25 @@ if os.path.exists(path) and "setIsPrimary" not in open(path).read():
         "  simTracks_->back().setTrackId(simTrackIndex);\n"
         "  if (particle->genParticleIndex() >= 0)\n"
         "    simTracks_->back().setIsPrimary();\n", 1))
+
+# --- the HCAL conditions service without the PF corrections (20_1) --------
+# Since upstream's "HCAL hard-coded conditions cleaning" (2b21745bf06, after
+# 20_1_0_pre4), HcalHardcodeCalibrations no longer produces HcalPFCorrs, but
+# HcalDbProducer still consumes them for HcalDbService - which hands them
+# out through getHcalPFCorr(), which nothing calls. With a global tag the
+# payload comes from the database; with hard-coded conditions alone
+# (examples/CaloLocalReco) nothing produces it, and every job that builds
+# the HcalDbService stops with "Cannot find EventSetup module to produce data
+# of type HcalPFCorrs". Upstream is still affected. Stop consuming them, as
+# the cleaning meant: the service setup and the "withTopo" copy.
+path = "cmssw/CalibCalorimetry/HcalPlugins/src/HcalDbProducer.cc"
+if os.path.exists(path) and release_cycle >= (20, 0):
+    def without_pf_corrections(src):
+        lines = ["             TokensForServiceHolder<HcalPFCorrsRcd, ServiceToken<HcalPFCorrs, kWithTopo>>,\n",
+                 "                 TokenAndTopologyHolder<HcalPFCorrs, HcalPFCorrsRcd>,\n"]
+        if any(src.count(l) != 1 for l in lines):
+            raise SystemExit("HcalDbProducer.cc: the HcalPFCorrs tokens not where expected")
+        for l in lines:
+            src = src.replace(l, "")
+        return src
+    edit(path, without_pf_corrections)

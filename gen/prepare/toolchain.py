@@ -303,7 +303,7 @@ if os.path.exists("cmssw/GeneratorInterface/Pythia8Interface"):
 # --- DQMServices/Core: the protobuf code from the protoc at hand (20_1) ------
 # The DQM histogram file format (ROOTFilePB) comes as protoc output checked
 # into the release, and generated protobuf code only compiles against the
-# exact protobuf version that generated it (6.31.1 for 20_1_0_pre4). Generate
+# exact protobuf version that generated it (6.31.1 for 20_1_X). Generate
 # it again from the .proto with the protoc of the build environment.
 pb = "cmssw/DQMServices/Core"
 if os.path.exists(pb + "/src/ROOTFilePB.proto") and shutil.which("protoc"):

@@ -161,8 +161,6 @@ if os.path.exists(path):
 missing_includes = {
     "cmssw/DataFormats/ForwardDetId/src/BTLDetId.cc": ["<sstream>"],
     "cmssw/DataFormats/ForwardDetId/src/ETLDetId.cc": ["<sstream>"],
-    "cmssw/Geometry/TrackerGeometryBuilder/interface/PixelTopologyMap.h": ["<sstream>"],
-    "cmssw/Geometry/HGCalCommonData/interface/HGCalCell.h": ["<utility>"],
     "cmssw/CondCore/CondDB/interface/Utils.h": ["<map>"],
     "cmssw/FWCore/Framework/interface/Callback.h": ["<array>"],
     "cmssw/Geometry/HGCalCommonData/interface/HGCalDDDConstants.h": ["<array>"],
@@ -176,13 +174,21 @@ missing_includes = {
     "cmssw/RecoParticleFlow/PFClusterTools/src/PFResolutionMap.cc": ["<array>"],
     "cmssw/Geometry/MTDGeometryBuilder/src/MTDParametersFromDD.cc": ["<array>"],
     "cmssw/L1Trigger/L1TMuonEndCap/interface/TrackTools.h": ["<utility>"],
-    "cmssw/RecoTracker/LSTCore/src/ModuleMethods.h": ["<fstream>"],
     # iterates a reco::TrackCollection with only TrackFwd.h in sight
     "cmssw/RecoTracker/FinalTrackSelectors/interface/TrackMVAClassifier.h":
         ['"DataFormats/TrackReco/interface/Track.h"'],
 }
-# ... of which 20_1 includes these itself
+# ... of which 20_1 includes these itself (the first eight since
+# cms-sw/cmssw#52413)
 includes_10_6_only = {
+    "cmssw/DataFormats/ForwardDetId/src/BTLDetId.cc",
+    "cmssw/DataFormats/ForwardDetId/src/ETLDetId.cc",
+    "cmssw/CondCore/CondDB/interface/Utils.h",
+    "cmssw/DetectorDescription/OfflineDBLoader/src/DDCoreToDDXMLOutput.cc",
+    "cmssw/GeneratorInterface/Core/src/BaseHadronizer.cc",
+    "cmssw/RecoParticleFlow/PFClusterTools/src/PFResolutionMap.cc",
+    "cmssw/Geometry/MTDGeometryBuilder/src/MTDParametersFromDD.cc",
+    "cmssw/L1Trigger/L1TMuonEndCap/interface/TrackTools.h",
     "cmssw/Geometry/HGCalCommonData/interface/HGCalDDDConstants.h",
     "cmssw/Geometry/HGCalCommonData/interface/HGCalParameters.h",
     "cmssw/SimDataFormats/TrackerDigiSimLink/interface/StripCompactDigiSimLinks.h",
@@ -201,22 +207,13 @@ for path, headers in missing_includes.items():
     # (some are only missing in 10_6)
     edit(path, add_includes, required=release_cycle < (11, 0) or path not in includes_10_6_only)
 
-# --- a non-const operator< (20_1) ------------------------------------------
-# RecoPPS/Local partial_sorts CTPPSPixelLocalTracks with std::less<>, which
-# libc++ calls on const references; libstdc++ compares through the iterators.
-for path, sig in [("cmssw/DataFormats/CTPPSReco/interface/CTPPSPixelLocalTrack.h",
-                   "bool operator<(const CTPPSPixelLocalTrack& r)"),
-                  ("cmssw/DataFormats/CTPPSReco/src/CTPPSPixelLocalTrack.cc",
-                   "bool CTPPSPixelLocalTrack::operator<(const CTPPSPixelLocalTrack &r)")]:
-    if os.path.exists(path):
-        edit(path, required=release_cycle >= (11, 0), editor=lambda src, sig=sig: src.replace(sig + ";", sig + " const;")
-             .replace(sig + " {", sig + " const {"))
+# --- a hit range that is not a sized range under libc++ (20_1) ------------
 # LST's output converter takes std::ranges::size of a TrajectorySeed's hit
 # range, whose OwnVector iterators libc++ does not count as a sized range.
 path = "cmssw/RecoTracker/LST/plugins/LSTOutputConverter.cc"
 if os.path.exists(path):
-    edit(path, lambda src: src.replace("std::ranges::size(pixelSeeds[iSeed].recHits())",
-                                       "pixelSeeds[iSeed].nHits()"))
+    edit(path, lambda src: src.replace("std::ranges::size(pixelSeed->recHits())",
+                                       "pixelSeed->nHits()"))
 
 # --- a persistent std::atomic<int> under libc++ (20_1) ---------------------
 # DetSetVectorNew's Item keeps its data offset in a std::atomic<int>, which
@@ -277,59 +274,39 @@ if os.path.exists(path):
         return new
     edit(path, extvect_on_apple_arm64)
 
-# --- constexpr std::abs (20_1) ----------------------------------------------
-# TTTrack_TrackWord computes its binning steps as constexpr from
-# std::abs(<negative constant>). std::abs is constexpr only from C++23; gcc
-# folds it as a builtin anyway, clang with libc++ does not. Spell it out.
-path = "cmssw/DataFormats/L1TrackTrigger/interface/TTTrack_TrackWord.h"
-if os.path.exists(path):
-    def constexpr_abs(src):
-        return re.sub(r"\(2\. \* std::abs\((min\w+)\)\)", r"(2. * (\1 < 0 ? -\1 : \1))", src)
-    edit(path, constexpr_abs, required=release_cycle >= (11, 0))
-
-# --- a vector iterator made from a pointer (20_1) ---------------------------
-# SiStripClusterInfo::chargeLR declares std::vector<uint8_t>::const_iterator
-# variables but initialises them from stripCharges(), a range over plain
-# pointers. libstdc++'s iterator happens to have a public constructor from
-# the pointer; libc++'s does not. Let the variables have the range's type.
-# (10_6 spells the same declaration over several lines, but there the range
-# is a real std::vector, so it is correct as it stands.)
-path = "cmssw/RecoLocalTracker/SiStripClusterizer/src/SiStripClusterInfo.cc"
-if os.path.exists(path):
-    def iterators_from_range(src):
-        old = "std::vector<uint8_t>::const_iterator begin(stripCharges().begin()), end(stripCharges().end()), max;"
-        # (and qualify the algorithms: unqualified, they were only found by
-        # argument-dependent lookup on the std:: iterator type)
-        src = src.replace(old, "auto begin = stripCharges().begin(), end = stripCharges().end(), max = begin;")
-        src = src.replace("  max = max_element(begin, end);", "  max = std::max_element(begin, end);")
-        return src.replace("std::make_pair(accumulate(begin, max, uint16_t(0)), accumulate(max + 1, end, uint16_t(0)))",
-                           "std::make_pair(std::accumulate(begin, max, uint16_t(0)), std::accumulate(max + 1, end, uint16_t(0)))")
-    edit(path, iterators_from_range, required=release_cycle >= (11, 0))
-
-# --- HOST_NAME_MAX (20_1) ---------------------------------------------------
+# --- HOST_NAME_MAX (all versions) -------------------------------------------
 # glibc's name for the hostname length limit; macOS has only the POSIX
 # minimum, _POSIX_HOST_NAME_MAX (255, which is also what glibc defines
-# HOST_NAME_MAX to be).
-path = "cmssw/CondCore/CondDB/interface/Utils.h"
-if os.path.exists(path):
-    def host_name_max(src):
+# HOST_NAME_MAX to be). The CondDB's user name helper has it in every
+# release; the others size their gethostname() buffers with it since 20_1
+# took hostnames over 32 characters.
+for path in ("cmssw/CondCore/CondDB/interface/Utils.h",
+             "cmssw/DQMServices/Components/src/fillJson.cc",
+             "cmssw/DQMServices/FileIO/plugins/DQMFileSaverPB.cc",
+             "cmssw/EventFilter/Utilities/src/EvFDaqDirector.cc",
+             "cmssw/HLTrigger/JSONMonitoring/plugins/HLTriggerJSONMonitoring.cc",
+             "cmssw/HLTrigger/JSONMonitoring/plugins/L1TriggerJSONMonitoring.cc"):
+    if not os.path.exists(path):
+        continue
+    def host_name_max(src, path=path):
         if "HOST_NAME_MAX" not in src or "#define HOST_NAME_MAX" in src:
             return src
         anchor = "#include <climits>\n"
-        if anchor not in src:
-            raise SystemExit("CondDB Utils.h: <climits> include not where expected")
+        if src.count(anchor) != 1:
+            raise SystemExit(f"{path}: <climits> include not where expected")
         return src.replace(anchor, anchor + "#ifndef HOST_NAME_MAX\n#define HOST_NAME_MAX _POSIX_HOST_NAME_MAX\n#endif\n")
-    edit(path, host_name_max)
+    edit(path, host_name_max, required=release_cycle >= (11, 0) or path.endswith("Utils.h"))
 
-# --- payload type names without libc++'s inline namespace (all versions) ---
+# --- payload type names without libc++'s inline namespace (10_6) ----------
 # The conditions database stores each payload's C++ type name as libstdc++
 # spells it, and the reader compares it with the demangled typeid of the
 # type it asks for (cond::demangledName). libc++ demangles its containers
 # inside its inline namespace, std::__1::vector<...>, so every payload of a
 # standard type (DT's KeyList: std::vector<unsigned long long>) is refused
 # with "Type mismatch". Drop the inline namespace, as libstdc++'s names have
-# none for these types.
-if os.path.exists(path):
+# none for these types. (20_1 does since cms-sw/cmssw#52413.)
+path = "cmssw/CondCore/CondDB/interface/Utils.h"
+if os.path.exists(path) and release_cycle < (11, 0):
     def without_libcxx_namespace(src):
         # (10_6 spells the line with spaces inside the parentheses)
         m = re.search(r"\n[ \t]*ret\.erase\(\s*std::remove\(\s*ret\.begin\(\),\s*ret\.end\(\),\s*' '\s*\),\s*ret\.end\(\)\s*\);[ \t]*\n", src)
@@ -377,21 +354,6 @@ if os.path.exists(path):
         return src.replace('execv("/bin/sh", argv);', 'execv("/bin/sh", const_cast<char* const*>(argv));')
     edit(path, portable_helper_process)
 
-# --- constexpr std::pow (20_1) ----------------------------------------------
-# TTBV builds its powers-of-two table in a constexpr function with
-# std::pow, which gcc folds as a builtin and libc++ does not declare
-# constexpr. Doubling the previous entry gives the same, exact, values.
-path = "cmssw/DataFormats/L1TrackTrigger/interface/TTBV.h"
-if os.path.exists(path):
-    def constexpr_powers_of_two(src):
-        old = "      lut[i] = std::pow(2, i);"
-        if old not in src:
-            if "lut[i] = i == 0" in src:
-                return src
-            raise SystemExit("TTBV.h: powersOfTwo not where expected")
-        return src.replace(old, "      lut[i] = i == 0 ? 1. : 2. * lut[i - 1];")
-    edit(path, constexpr_powers_of_two)
-
 # --- uint64_t is unsigned long long on macOS (20_1) ------------------------
 # The L1 particle-flow jet formats overload unpack() for both
 # std::array<uint64_t, 2> and std::array<unsigned long long, 2>. Those are
@@ -416,7 +378,7 @@ for path in ["cmssw/DataFormats/L1TParticleFlow/interface/jets.h",
         return src
     edit(path, ull_overload_where_distinct)
 
-# --- conditions payloads read through std::stringbuf::pubsetbuf (all versions)
+# --- conditions payloads read through std::stringbuf::pubsetbuf (10_6) ----
 # default_deserialize hands the payload bytes to a std::stringbuf with
 # pubsetbuf() and reads from that. libstdc++'s stringbuf takes the buffer as
 # its contents; libc++'s keeps the no-op setbuf of basic_streambuf (both are
@@ -424,8 +386,8 @@ for path in ["cmssw/DataFormats/L1TParticleFlow/interface/jets.h",
 # every payload fails with "data size does not fit with the current class
 # layout" - even one written by the same job. Read through a read-only
 # stream buffer over the bytes instead, which copies nothing, as before with
-# libstdc++. (The same change as proposed upstream, which also covers the
-# HDF5 conditions source and the XML converter; neither is built here.)
+# libstdc++. (20_1 has had it since cms-sw/cmssw#52413, which also covers
+# the HDF5 conditions source and the XML converter.)
 INPUT_MEMORY_BUFFER = """#ifndef CondFormats_Serialization_InputMemoryBuffer_h
 #define CondFormats_Serialization_InputMemoryBuffer_h
 
@@ -452,7 +414,7 @@ namespace cond {
 #endif
 """
 path = "cmssw/CondCore/CondDB/interface/Serialization.h"
-if os.path.exists(path):
+if os.path.exists(path) and release_cycle < (11, 0):
     with open("cmssw/CondFormats/Serialization/interface/InputMemoryBuffer.h", "w") as f:
         f.write(INPUT_MEMORY_BUFFER)
 
@@ -554,20 +516,17 @@ if os.path.exists(path):
                            + old + "\n#endif")
     edit(path, shufflevector_for_clang, required=release_cycle < (11, 0))
 
-# --- non-const comparison operators (all versions) -------------------------
-# NanoAOD's ScaleVarWeight (10_6) and the phase-2 pixel Phase2ITQCore and
-# Phase2ITChipBitStream (20_1) declare operator< without const. libstdc++'s std::sort happens never to
-# compare through a const reference; libc++'s does, and finds no usable
-# operator. Each compares two members and changes neither.
-for path, decl in [
-        ("cmssw/PhysicsTools/NanoAOD/plugins/GenWeightsTableProducer.cc",
-         "bool operator<(const ScaleVarWeight& other)"),
-        ("cmssw/DataFormats/Phase2TrackerDigi/interface/Phase2ITQCore.h",
-         "bool operator<(const Phase2ITQCore& other)"),
-        ("cmssw/DataFormats/Phase2TrackerDigi/interface/Phase2ITChipBitStream.h",
-         "bool operator<(const Phase2ITChipBitStream& other)")]:
-    if os.path.exists(path):
-        edit(path, lambda src, decl=decl: src.replace(decl + " {", decl + " const {"))
+# --- a non-const comparison operator (10_6) --------------------------------
+# NanoAOD's ScaleVarWeight declares operator< without const. libstdc++'s
+# std::sort happens never to compare through a const reference; libc++'s
+# does, and finds no usable operator. It compares two members and changes
+# neither. (20_1 has it const since cms-sw/cmssw#52413, along with the other
+# operator<s, CTPPSPixelLocalTrack's and the phase-2 pixel digis', that were
+# fixed here.)
+path = "cmssw/PhysicsTools/NanoAOD/plugins/GenWeightsTableProducer.cc"
+if os.path.exists(path) and release_cycle < (11, 0):
+    decl = "bool operator<(const ScaleVarWeight& other)"
+    edit(path, lambda src: src.replace(decl + " {", decl + " const {"))
 
 # --- (re)setiosflags found by argument-dependent lookup only (all versions) -
 # A few files (TKinFitter, TopObjects' printParticle, ...) call setiosflags()
@@ -618,32 +577,31 @@ private:
     edit(gmt, lambda src: atomics(src.replace("#include <memory>\n", "#include <memory>\n" + shim, 1)))
     edit("cmssw/L1Trigger/GlobalMuonTrigger/src/L1MuGlobalMuonTrigger.cc", atomics)
 
-# --- iterators initialised from nullptr (20_1) ------------------------------
+# --- iterators initialised from nullptr (10_6) ------------------------------
 # The RPC PAC trigger's RPCStripsRing initialises a std::map iterator with
 # nullptr, and the ECAL DQM's IntegrityClient a std::vector one (the channel
 # status map's), which libstdc++'s iterators (a pointer underneath) accept
-# and libc++'s do not. A value-initialised iterator is what was meant.
+# and libc++'s do not. A value-initialised iterator is what was meant. (20_1
+# since cms-sw/cmssw#52413.)
 path = "cmssw/L1Trigger/RPCTrigger/interface/RPCStripsRing.h"
-if os.path.exists(path):
+if os.path.exists(path) and release_cycle < (11, 0):
     edit(path, lambda src: src.replace("m_logplaneSize(0), m_it(nullptr)", "m_logplaneSize(0), m_it()"))
 path = "cmssw/DQM/EcalMonitorClient/src/IntegrityClient.cc"
-if os.path.exists(path):
+if os.path.exists(path) and release_cycle < (11, 0):
     edit(path, lambda src: src.replace("EcalChannelStatusMap::const_iterator chIt(nullptr);",
                                        "EcalChannelStatusMap::const_iterator chIt{};"))
 
-# --- maps keyed on "const int" (20_1) ---------------------------------------
-# CommonTools/TrackerMap declares its maps std::map<const int, T> and walks
-# them with std::map<int, T>::iterator, and DPGAnalysis/SiStripTools does the
-# same with multimap<const uint32_t, T>. libstdc++'s iterator depends only on
-# the value type, pair<const int, T> in both cases, so the two are the same
-# type there; libc++'s also carries the key type, and they are not. A const
-# key type adds nothing (map keys are const anyway): drop it.
-for path in ("cmssw/CommonTools/TrackerMap/interface/TrackerMap.h",
-             "cmssw/CommonTools/TrackerMap/src/TrackerMap.cc",
-             "cmssw/DPGAnalysis/SiStripTools/plugins/TrackerDpgAnalysis.cc"):
-    if os.path.exists(path):
-        edit(path, required=release_cycle >= (11, 0), editor=lambda src: src.replace("map<const int, ", "map<int, ")
-             .replace("map<const uint32_t, ", "map<uint32_t, "))
+# --- maps keyed on "const int" (10_6) ---------------------------------------
+# CommonTools/TrackerMap declares maps std::map<const int, T> and walks them
+# with std::map<int, T>::iterator. libstdc++'s iterator depends only on the
+# value type, pair<const int, T> in both cases, so the two are the same type
+# there; libc++'s also carries the key type, and they are not. A const key
+# type adds nothing (map keys are const anyway): drop it. (20_1 since
+# cms-sw/cmssw#52413, there also DPGAnalysis/SiStripTools' multimap<const
+# uint32_t, T>.)
+path = "cmssw/CommonTools/TrackerMap/src/TrackerMap.cc"
+if os.path.exists(path) and release_cycle < (11, 0):
+    edit(path, lambda src: src.replace("map<const int, ", "map<int, "))
 
 # --- the processor model on macOS (20_1) ------------------------------------
 # The FastTimerService reports the processor it ran on. Its macOS branch
@@ -658,19 +616,18 @@ if os.path.exists(path):
         '  sysctlbyname("machdep.cpu.brand_string", result.data(), &len, NULL, 0);\n'
         '  result.resize(len > 0 ? len - 1 : 0);\n', 1))
 
-# --- headers libstdc++ includes transitively and libc++ does not (20_1) -----
-path = "cmssw/HLTriggerOffline/Scouting/plugins/ScoutingMuonPropertiesAnalyzer.cc"
-if os.path.exists(path):  # std::numbers::pi
-    edit(path, lambda src: src.replace("#include <map>\n", "#include <map>\n#include <numbers>\n", 1))
+# --- headers libstdc++ includes transitively and libc++ does not (10_6) -----
+# (20_1 includes these since cms-sw/cmssw#52413, and ScoutingMuonProperties-
+# Analyzer's <numbers>, which 10_6 does not have)
 for path in ("cmssw/Validation/Geometry/src/MaterialBudgetTree.cc",
              "cmssw/DQMServices/StreamerIO/plugins/DQMStreamerReader.cc"):
-    if os.path.exists(path):  # unlink()
+    if os.path.exists(path) and release_cycle < (11, 0):  # unlink()
         edit(path, lambda src: "#include <unistd.h>\n" + src)
 # libc++'s <string> declares operator<<(ostream&, const string&) but defines it
 # only in <ostream>: without that, the compiler leaves an undefined reference
 # to a template nothing instantiates, which only dlopen finds.
 path = "cmssw/FastSimulation/SimplifiedGeometryPropagator/interface/InteractionModel.h"
-if os.path.exists(path):
+if os.path.exists(path) and release_cycle < (11, 0):
     edit(path, lambda src: src.replace("#include <string>\n", "#include <ostream>\n#include <string>\n", 1))
 
 # --- ulong, a glibc typedef (20_1) ------------------------------------------
