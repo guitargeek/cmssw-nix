@@ -285,15 +285,12 @@ del process.hltIterL3MuonsNoID.MuonCaloCompatibility
 # It associates each muon with the detectors it crossed: through the GEM
 # chambers' geometry, which the reconstruction stages do not build (the DT,
 # CSC and RPC ones they do), from the same detector description and without
-# alignment; through the calorimeters' geometry, whether or not it reads
-# their hits (it does not here: useCalo, useEcal, useHcal are off); and
-# through the list of CSC chambers that are off - none, in a simulated
-# detector (plugins/EmptyMuonCollectionProducers.cc).
+# alignment; and through the calorimeters' geometry, whether or not it reads
+# their hits (it does not here: useCalo, useEcal, useHcal are off).
 from Geometry.GEMGeometryBuilder.gemGeometry_cfi import gemGeometry
 
 process.gemGeometry = gemGeometry.clone(fromDDD=True, applyAlignment=False)
 add_calo_geometry(process)
-process.cscBadChambers = cms.ESSource("EmptyCSCBadChambers")
 
 # --- the measurement ------------------------------------------------------------
 # In an EndPath, so that it sees the events the path rejects as well.

@@ -172,11 +172,11 @@ if os.path.exists(path):
     edit(path, fix_serialization_generator)
 
 if release_cycle >= (20, 0):
-    # --- ROOT 6.40 compatibility ---------------------------------------------
+    # --- ROOT 6.40 and later ---------------------------------------------------
 
-    # With ROOT 6.40 (CMSSW_20_1_0_pre2 targets 6.36), TTree::SetCacheSizeAux
-    # emits a benign "Not setting up an automatically sized TTreeCache" error
-    # when PoolSource opens a file; keep InitRootHandlers from making it fatal.
+    # Since ROOT 6.40 (nixpkgs has 6.42), TTree::SetCacheSizeAux emits a
+    # benign "Not setting up an automatically sized TTreeCache" error when
+    # PoolSource opens a file; keep InitRootHandlers from making it fatal.
     def whitelist_ttreecache_message(src):
         assert "const, 12> in_message{" in src
         src = src.replace("const, 12> in_message{", "const, 13> in_message{")

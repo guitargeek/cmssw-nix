@@ -64,12 +64,11 @@ target_link_libraries(MuonGunDigiTestPlugins
   DataFormatsNanoAOD
   CommonToolsUtils
   UtilitiesGeneral
-  # the empty CSC/RPC/GEM collections and CSC bad-chamber list
+  # the empty CSC/RPC/GEM collections
   # (plugins/EmptyMuonCollectionProducers.cc)
   DataFormatsCSCRecHit
   DataFormatsRPCRecHit
   DataFormatsGEMRecHit
-  CondFormatsCSCObjects
   # the calorimeter energy response (plugins/CaloEnergyResponse.cc)
   DataFormatsEcalRecHit
   DataFormatsHcalRecHit

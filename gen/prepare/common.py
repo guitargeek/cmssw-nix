@@ -8,7 +8,7 @@ when the build has the TensorFlow C++ API (pkgs/tensorflow-cc.nix) and
 --with-tauolapp when it has Tauola++ (pkgs/tauolapp.nix): their users are then
 kept rather than pruned.
 
-    python3 gen/prepare CMSSW_20_1_X_2026-11-22-1356 --with-tensorflow --with-tauolapp
+    python3 gen/prepare CMSSW_20_1_X_2026-12-02-1455 --with-tensorflow --with-tauolapp
 
 It edits the sources in place and is not idempotent: run it on a fresh tree.
 The edits, by kind, in the order they run (__main__.py):

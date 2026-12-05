@@ -648,10 +648,10 @@ muon, the BDTs that select inside-out seeds) from `RecoMuon-TrackerSeedGenerator
 What the job had to supply that a standard configuration gets from the
 conditions database or does not notice: the parabolic field parametrisation
 the fast propagators use, the GEM and calorimeter geometry the muon
-identification associates its muons with detectors through, an empty list
-of CSC chambers that are off, and empty CSC, RPC and GEM hit collections for
-a barrel-only gun - two of them under labels the configuration does not
-reach (`MuonSegmentMatcher` falls back to a fixed `hltRpcRecHits`).
+identification associates its muons with detectors through, and empty CSC,
+RPC and GEM hit collections for a barrel-only gun - two of them under labels
+the configuration does not reach (`MuonSegmentMatcher` falls back to a fixed
+`hltRpcRecHits`).
 
 `plugins/HLTMuonMatch.cc` matches the trigger objects the filters stored -
 what analyses later match their muons to - to the simulated muons:

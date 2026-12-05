@@ -1,6 +1,6 @@
 # CMSSW on nix
 
-A nix flake that packages most of CMSSW — 1,069 of the 1,378 packages of
+A nix flake that packages most of CMSSW — 1,070 of the 1,381 packages of
 its development head (`master`, the 20_1_X cycle), and 494 of the 1,255 of the Run-2
 ultra-legacy release `CMSSW_10_6_30` — built with CMake instead of scram, so that people outside the CMS collaboration can run the CMS
 **event-processing workflow end to end** on their own machine: event
@@ -19,7 +19,7 @@ within a percent of what the generator fired".
 ## Why two releases
 
 * `CMSSW_20_1_X` (default): CMSSW's master branch, pinned to a commit of
-  2026-11-22 (after the pre-release `CMSSW_20_1_0_pre5`), proving the
+  2026-12-05 (after the pre-release `CMSSW_20_1_0_pre6`), proving the
   build tracks the modern codebase — C++20, DD4hep geometry, ONNX/XGBoost
   inference from nixpkgs.
 * `CMSSW_10_6_30`: the release that actually read and wrote the archived
@@ -177,7 +177,7 @@ nix build .#cmssw_20_1     # the release (also the default package); hours
 nix develop                # shell with cmsRun, the release, cmake and ROOT
 
 # inside the shell, CMSSW_BASE etc. are set up:
-echo $CMSSW_BASE   # -> /nix/store/...-cmssw-CMSSW_20_1_X_2026-11-22-1356
+echo $CMSSW_BASE   # -> /nix/store/...-cmssw-CMSSW_20_1_X_2026-12-05-1002
 
 # the same for the 10_6 era:
 nix build .#cmssw_10_6

@@ -9,10 +9,10 @@
     # the tbb::task API that old FWCore needs, python 3.9.
     nixpkgs-2205.url = "github:NixOS/nixpkgs/nixos-22.05";
 
-    # CMSSW master as of 2026-11-22 (six commits after the integration build
-    # CMSSW_20_1_X_2026-11-22-0000, past 20_1_0_pre5); version below
+    # CMSSW master as of 2026-12-05 (36 commits after the integration build
+    # CMSSW_20_1_X_2026-12-04-2300, past 20_1_0_pre6); version below
     cmssw-src = {
-      url = "github:cms-sw/cmssw/ee4ad2ec9cfe861f354e0bb8b7ad5e08ee92b139";
+      url = "github:cms-sw/cmssw/f71d059ee943ff3412e8d5be2bd7742286ba9ca5";
       flake = false;
     };
 
@@ -560,7 +560,7 @@
           cmssw-build_201 = pkgs.callPackage ./pkgs/cmssw.nix {
             src = cmssw-src;
             # named like an integration build, after the commit's time
-            version = "CMSSW_20_1_X_2026-11-22-1356";
+            version = "CMSSW_20_1_X_2026-12-05-1002";
             inherit alpaka-src xtd-src cms-md5 root;
             tbb = pkgs.onetbb;
             pybind11 = pkgs.python3Packages.pybind11;

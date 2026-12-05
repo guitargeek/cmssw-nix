@@ -104,8 +104,8 @@
     "hash": "sha256-CO5KvhvRmI6c7kNcobUhaZOletShko2QfswOaZDdyU8="
   },
   "RecoTracker/MkFit": {
-    "tag": "V00-20-02",
-    "hash": "sha256-F32L2ijHw8BUpgD212EMUtPW3NekpMgm9VjMHUcAfeU="
+    "tag": "V00-20-03",
+    "hash": "sha256-seEdDXlTv9llevL1/7y3nRBVQoJwIVWQkX+0RqkcWWs="
   },
   "RecoTracker/TkSeedGenerator": {
     "tag": "V00-03-00",

@@ -736,6 +736,7 @@ subsystems:
         whitelist:
           - AlpakaCore
           - AlpakaInterface
+          - AlpakaMath
           - SonicCore
           - TrivialSerialisation
           - CUDACore
