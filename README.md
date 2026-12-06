@@ -1,6 +1,6 @@
 # CMSSW on nix
 
-A nix flake that packages most of CMSSW — 1,318 of the 1,381 packages of
+A nix flake that packages most of CMSSW — 1,332 of the 1,381 packages of
 its development head (`master`, the 20_1_X cycle), and 494 of the 1,255 of the Run-2
 ultra-legacy release `CMSSW_10_6_30` — built with CMake instead of scram, so that people outside the CMS collaboration can run the CMS
 **event-processing workflow end to end** on their own machine: event
@@ -128,10 +128,9 @@ of the NanoAOD with every generated muon reconstructed.
 * **Fast simulation** — on 20_1, `FastSimulation` and `FastSimDataFormats`,
   with the pixel resolution histograms from cms-data
   (`FastSimulation-TrackingRecHitProducer`) and two of its pixel templates
-  (`CalibTracker-SiPixelESProducers`). Not the CTPPS proton tracking's
-  plugin (Hector is not packaged), and not the nuclear interactions of
-  hadrons, whose library of Geant4 events is not distributed with the
-  release.
+  (`CalibTracker-SiPixelESProducers`), and the CTPPS proton tracking
+  (with Hector). Not the nuclear interactions of hadrons, whose library of
+  Geant4 events is not distributed with the release.
 * **Simulation and generation** — Geant4 with `SimG4Core`/`SimG4CMS`, and
   Pythia 8 with `GeneratorInterface`: the 8.240 CMS fork for 10_6, and
   8.317 for 20_1, the version CMS builds it with; on 20_1 also Tauola++
@@ -142,14 +141,21 @@ of the NanoAOD with every generated muon reconstructed.
   calibration and alignment workflows (`Calibration`, `CalibTracker`,
   `Alignment`), the conditions tools (`CondTools`), the test-beam and
   forward-proton packages, the framework's test modules, the RNTuple I/O
-  of `FWIO`, and the analysis packages (`TopQuarkAnalysis`,
-  `PhysicsTools/Heppy`). Not built at all are the 63 packages that need
-  externals the flake does not have, or Fortran, which the build does not
-  compile: the event display (Fireworks: ROOT's GUI and OpenGL), the
-  Oracle online databases, the generators besides Pythia 8 (Pythia 6,
-  Hydjet, Herwig 7, Sherpa, and the Fortran ones: AMPT, Hijing, EPOS and
-  QGSJet, the beam halo), PyTorch, remote storage (XRootD, davix, dcap),
-  MPI, Hector, Millepede, FFTJet, and the profiler hooks of `PerfTools`.
+  of `FWIO`, the analysis packages (`TopQuarkAnalysis`,
+  `PhysicsTools/Heppy`), the FFTJet jet producers, the MPI accelerator,
+  remote files (the XRootD, davix and dCache adaptors of `FWStorage`: a
+  job reads `root://` and `https://` URLs directly, e.g. CMS Open Data's
+  2024 RAW; of older releases' files, master reads only RAW since its data
+  formats moved to versioned namespaces, cms-sw/cmssw#50968), and the
+  profilers of `PerfTools` (Perfetto, Callgrind, the allocation monitors,
+  jemalloc's heap profiles). The dCache adaptor, Callgrind and the
+  allocation monitors are Linux-only. Not built at all are the 49 packages
+  that need externals the flake does not have, or Fortran, which the build
+  does not compile: the event display (Fireworks: ROOT's GUI and OpenGL),
+  the Oracle online databases, the generators besides Pythia 8 (Pythia 6,
+  Hydjet, Herwig 7, Sherpa, CepGen, and the Fortran ones: AMPT, Hijing,
+  EPOS and QGSJet, the beam halo), PyTorch, TensorFlow's AOT runtime,
+  Millepede, and the static analyzer of CMSSW's own code.
 
 Machine learning: on 20_1 the TensorFlow C++ API (from nixpkgs' binary
 wheel, [pkgs/tensorflow-cc.nix](pkgs/tensorflow-cc.nix)), ONNX Runtime and
@@ -170,9 +176,9 @@ ONNXRuntime, XGBoost, fastjet, clhep, …). Packaged here in
 [pkgs/](pkgs/) are only the CMS-specific externals: CORAL, the Fermilab
 frontier client, cms-md5, HepPDT, lwtnn, Pythia 8 (the CMS fork, for 10_6), the Xilinx
 HLS headers, the hls4ml emulator interface and the L1 trigger's hls4ml
-models, DD4hep, classlib, the L1 menu library utm, vdt, Tauola++, the
-TensorFlow C++ API out of its wheel, and a standalone Minuit2 for the
-10_6-era ROOT. The cms-data the standard sequences read (some 1.5 GB), and
+models, DD4hep, classlib, the L1 menu library utm, vdt, Tauola++, FFTJet,
+Hector, the Perfetto tracing SDK, the TensorFlow C++ API out of its wheel,
+and a standalone Minuit2 for the 10_6-era ROOT. The cms-data the standard sequences read (some 1.5 GB), and
 the shower libraries a Run 2 simulation reads (0.9 GB), are not part of the
 default release: `cmssw_20_1-with-reco-data` is the same build with them
 merged in ([pkgs/cmssw-release.nix](pkgs/cmssw-release.nix)).

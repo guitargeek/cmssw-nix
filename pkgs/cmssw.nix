@@ -134,6 +134,21 @@ let
     { name = "lhapdf"; flag = "LHAPDF"; }
     { name = "libsigcxx"; flag = "SIGCPP"; }
     { name = "highfive"; flag = "HIGHFIVE"; }
+    # remote storage: FWStorage's XRootD, davix and dCache adaptors
+    { name = "xrootd"; flag = "XROOTD"; }
+    { name = "davix"; flag = "DAVIX"; }
+    { name = "dcap"; flag = "DCAP"; }
+    # FFTJet and the FFTW it is built on: RecoJets' FFTJet producers
+    { name = "fftw"; flag = "FFTW3"; inputs = p: [ p p.dev ]; }
+    { name = "fftjet"; flag = "FFTJET"; }
+    # the Run 2 PPS proton transport
+    { name = "hector"; flag = "HECTOR"; }
+    # HeterogeneousCore's MPI accelerator
+    { name = "mpi"; flag = "MPI"; }
+    # the profilers of PerfTools: valgrind's client requests (Callgrind) and
+    # the Perfetto tracing SDK
+    { name = "valgrind"; flag = "VALGRIND"; inputs = p: [ p p.dev ]; }
+    { name = "perfetto"; flag = "PERFETTO"; }
   ];
 
   presentExternals = map (e: {
@@ -147,7 +162,12 @@ let
   # what gen/prepare is run with (also by the flake's prepare checks)
   prepareArgs = version
     + lib.optionalString (externals ? tensorflow-cc) " --with-tensorflow"
-    + lib.optionalString (externals ? tauolapp) " --with-tauolapp";
+    + lib.optionalString (externals ? tauolapp) " --with-tauolapp"
+    # the externals whose users gen/prepare prunes when the build has none
+    + lib.concatMapStrings (n: lib.optionalString (externals ? ${n}) " --with-${n}")
+        [ "dcap" "hector" "mpi" "valgrind" ]
+    # the C library: PerfTools' allocation monitors replace glibc's malloc
+    + lib.optionalString stdenv.hostPlatform.isGnu " --with-glibc";
   tensorflow-cc = external "tensorflow-cc";
   tauolapp = external "tauolapp";
   protobuf = external "protobuf";

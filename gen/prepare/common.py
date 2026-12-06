@@ -6,7 +6,9 @@ from it. Run it from the directory that contains the cmssw/ source tree, with
 the CMSSW version string as argument (e.g. CMSSW_10_6_30), --with-tensorflow
 when the build has the TensorFlow C++ API (pkgs/tensorflow-cc.nix) and
 --with-tauolapp when it has Tauola++ (pkgs/tauolapp.nix): their users are then
-kept rather than pruned.
+kept rather than pruned. Likewise --with-<name> for the other externals
+pkgs/cmssw.nix passes on (dcap, hector, mpi, valgrind), and --with-glibc when
+the C library is glibc.
 
     python3 gen/prepare CMSSW_20_1_X_2026-12-02-1455 --with-tensorflow --with-tauolapp
 
@@ -30,6 +32,11 @@ version = sys.argv[1] if len(sys.argv) > 1 else "CMSSW_20_1_0"
 release_cycle = tuple(int(x) for x in version.split("_")[1:3])
 with_tensorflow = "--with-tensorflow" in sys.argv[2:]
 with_tauolapp = "--with-tauolapp" in sys.argv[2:]
+
+
+def with_external(name):
+    """Whether the build has the external (--with-<name>)."""
+    return f"--with-{name}" in sys.argv[2:]
 
 
 def edit(path, editor, required=True):

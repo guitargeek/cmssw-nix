@@ -499,6 +499,66 @@ endif()
 # compiles none (the Fortran generator interfaces are pruned, gen/prepare).
 set(f77compiler_LIBRARIES "")
 
+# sockets: scram's system libraries for sockets and dynamic loading (crypt,
+# dl, rt), of which PerfTools uses dlsym. Empty where that is in the C
+# library itself.
+set(sockets_LIBRARIES "${CMAKE_DL_LIBS}")
+
+# Remote storage, FWStorage's adaptors (20_1). XRootD with its private
+# headers, which the adaptor includes (XrdCl internals), as scram's tool.
+if(CMSSW_WITH_XROOTD)
+  find_library(_xrdutils NAMES XrdUtils REQUIRED)
+  find_library(_xrdcl NAMES XrdCl REQUIRED)
+  set(xrootd_LIBRARIES ${_xrdutils} ${_xrdcl})
+  find_path(_xrootd_include NAMES XrdCl/XrdClFile.hh PATH_SUFFIXES xrootd REQUIRED)
+  set(xrootd_INCLUDE_DIRECTORIES ${_xrootd_include} ${_xrootd_include}/private)
+endif()
+if(CMSSW_WITH_DAVIX)
+  find_library(davix_LIBRARIES NAMES davix REQUIRED)
+  find_path(davix_INCLUDE_DIRECTORIES NAMES davix.hpp PATH_SUFFIXES davix REQUIRED)
+endif()
+if(CMSSW_WITH_DCAP)
+  # libdcap exports dc_errno only as the thread-safe accessor, which dcap.h
+  # declares under _REENTRANT: gcc's -pthread defines it, and scram compiles
+  # everything with -pthread. This build does not, so the dcap users get it
+  # from the tool, as an interface target's definition.
+  find_library(_dcap_library NAMES dcap REQUIRED)
+  add_library(cmssw_dcap INTERFACE IMPORTED)
+  set_target_properties(cmssw_dcap PROPERTIES
+    INTERFACE_LINK_LIBRARIES ${_dcap_library}
+    INTERFACE_COMPILE_DEFINITIONS _REENTRANT)
+  set(dcap_LIBRARIES cmssw_dcap)
+  find_path(dcap_INCLUDE_DIRECTORIES NAMES dcap.h REQUIRED)
+endif()
+# FFTJet and the (double precision) FFTW it runs on: RecoJets (20_1)
+if(CMSSW_WITH_FFTW3)
+  find_library(fftw3_LIBRARIES NAMES fftw3 REQUIRED)
+  find_path(fftw3_INCLUDE_DIRECTORIES NAMES fftw3.h REQUIRED)
+endif()
+if(CMSSW_WITH_FFTJET)
+  find_library(fftjet_LIBRARIES NAMES fftjet REQUIRED)
+  find_path(fftjet_INCLUDE_DIRECTORIES NAMES fftjet/Grid2d.hh REQUIRED)
+endif()
+# the Run 2 PPS proton transport (20_1)
+if(CMSSW_WITH_HECTOR)
+  find_library(hector_LIBRARIES NAMES Hector REQUIRED)
+  find_path(hector_INCLUDE_DIRECTORIES NAMES H_BeamLine.h REQUIRED)
+endif()
+# HeterogeneousCore's MPI accelerator (20_1)
+if(CMSSW_WITH_MPI)
+  find_library(mpi_LIBRARIES NAMES mpi REQUIRED)
+  find_path(mpi_INCLUDE_DIRECTORIES NAMES mpi.h REQUIRED)
+endif()
+# PerfTools' profilers (20_1): valgrind's client requests (header-only) and
+# the Perfetto tracing SDK
+if(CMSSW_WITH_VALGRIND)
+  find_path(valgrind_INCLUDE_DIRECTORIES NAMES valgrind/callgrind.h REQUIRED)
+endif()
+if(CMSSW_WITH_PERFETTO)
+  find_library(perfetto_LIBRARIES NAMES perfetto REQUIRED)
+  find_path(perfetto_INCLUDE_DIRECTORIES NAMES perfetto.h REQUIRED)
+endif()
+
 # scram's flag tools: compile options for the targets that <use> them, and
 # not for their dependents (NO_RECURSIVE_EXPORT), as cmsdist defines them in
 # scram-tools.file/tools/gcc/*-flag.xml. The generator adds <tool>_FLAGS to

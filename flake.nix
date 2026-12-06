@@ -154,6 +154,12 @@
       url = "github:cms-externals/heppdt/cms/3.04.01";
       flake = false;
     };
+    # the forward-proton beam transport (pkgs/hector.nix): CMS's fork, at the
+    # commit cmsdist's hector.spec builds
+    hector-src = {
+      url = "github:cms-externals/hector/566e76718059fde2bf044579a2010a482b52a04a";
+      flake = false;
+    };
     # event generation: the Pythia 8.240 the 10_6 release era was built with
     # (the 8.3 series changed the API the 10_6 Pythia8Interface uses)
     pythia8-src = {
@@ -196,7 +202,7 @@
     };
   };
 
-  outputs = { self, nixpkgs, nixpkgs-2205, cmssw-src, cmssw-10_6-src, alpaka-src, xtd-src, conifer-src, cms-md5-src, cms-md5-2-src, classlib-src, utm-src, hls4ml-emulator-extras-src, cicada-src, axol1tl-src, emtf-nn-src, coral-src, ecal-deadchannel-data, ecal-trivialcond-data, magfield-data, magfield-data-10_6, l1tmuon-data, l1tglobal-data, fastsim-rechit-data, sipixel-templates-data, recomuon-seeding-data, heppdt-src, pythia8-src, lwtnn-src, dd4hep-src, hls-src, frontier-src, geant4-10_4-src, g4hepem-src, ... }@inputs:
+  outputs = { self, nixpkgs, nixpkgs-2205, cmssw-src, cmssw-10_6-src, alpaka-src, xtd-src, conifer-src, cms-md5-src, cms-md5-2-src, classlib-src, utm-src, hls4ml-emulator-extras-src, cicada-src, axol1tl-src, emtf-nn-src, coral-src, ecal-deadchannel-data, ecal-trivialcond-data, magfield-data, magfield-data-10_6, l1tmuon-data, l1tglobal-data, fastsim-rechit-data, sipixel-templates-data, recomuon-seeding-data, heppdt-src, hector-src, pythia8-src, lwtnn-src, dd4hep-src, hls-src, frontier-src, geant4-10_4-src, g4hepem-src, ... }@inputs:
     let
       systems = [ "x86_64-linux" "aarch64-darwin" ];
 
@@ -382,6 +388,16 @@
             pythia8 = pythia8_201;
             hepmc2 = pkgs.hepmc2;
           };
+
+          # 20_1 externals of the jet, forward-proton and profiling packages:
+          # FFTJet (RecoJets' FFTJet producers), Hector (the Run 2 PPS proton
+          # transport), the Perfetto tracing SDK (PerfTools/Perfetto)
+          fftjet = pkgs.callPackage ./pkgs/fftjet.nix { };
+          hector = pkgs.callPackage ./pkgs/hector.nix {
+            inherit root;
+            src = hector-src;
+          };
+          perfetto-sdk = pkgs.callPackage ./pkgs/perfetto-sdk.nix { };
 
           # Of the L1 menus, the one the 20_1 Global Trigger emulator's
           # defaults name (simGtStage2Digis, PrescalesVetosFract_cff), with
@@ -592,6 +608,13 @@
               inherit (pkgs) cpu_features xercesc curl nlohmann_json gsl fastjet fastjet-contrib
                 openblas zstd lz4 bzip2 hepmc3 xgboost rivet yoda lhapdf highfive;
               inherit coral vdt dd4hep hls hls4ml-emulator-extras classlib utm g4hepem tensorflow-cc tauolapp;
+              # remote storage: XRootD (the root:// URLs of CMS Open Data and
+              # EOS), the HTTP/WebDAV client davix; the same XRootD and davix
+              # as ROOT's
+              inherit (pkgs) xrootd davix fftw;
+              inherit fftjet hector;
+              mpi = pkgs.openmpi;
+              perfetto = perfetto-sdk;
               heppdt = heppdt_201;
               lwtnn = lwtnn_201;
               protobuf = protobuf-tf;
@@ -605,6 +628,10 @@
               # the OpenMP runtime nixpkgs builds XGBoost against on darwin
               # (with gcc, it is gcc's own libgomp: gen/CMakeLists.txt)
               openmp = pkgs.llvmPackages.openmp;
+            } // pkgs.lib.optionalAttrs (!isDarwin) {
+              # Linux only in nixpkgs: the dCache client, and valgrind's
+              # client-request headers (PerfTools/Callgrind)
+              inherit (pkgs) dcap valgrind;
             };
           };
 

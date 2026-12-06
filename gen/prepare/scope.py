@@ -3,7 +3,8 @@ it.
 
 CMSSW's BuildFiles declare dependencies on externals this build does not
 package (TensorFlow without --with-tensorflow, the Triton client, PyTorch,
-Hector, MPI, the Fortran generators, the GPU backends), on packages
+the Fortran generators, the GPU backends, and where a build has none of them
+Hector, MPI, valgrind and dCache), on packages
 outside its scope, and some that are stale or that scram only resolved
 transitively. Where a library is otherwise in scope, the few files that need
 the missing piece are pruned (or stubbed, so that a configuration asking for
@@ -862,9 +863,24 @@ drop_tool_deps("cmssw/L1Trigger/L1TMuonEndCap/BuildFile.xml", ["PhysicsTools/Ten
 # Accelerators_cff.py, which every unpacker configuration with an alpaka
 # variant imports, defines the MPI process accelerator next to the CUDA, ROCm
 # and alpaka ones. Its python only sets an environment variable when an
-# MPIService is configured; the service itself needs an MPI implementation,
-# which is not packaged.
-python_only("HeterogeneousCore/MPIServices")
+# MPIService is configured; the service itself, and the MPI modules, need an
+# MPI implementation (the 20_1 build has Open MPI).
+if not with_external("mpi"):
+    python_only("HeterogeneousCore/MPIServices")
+    python_only("HeterogeneousCore/MPICore")
+# PerfTools' profilers without what they profile with (20_1): valgrind's
+# client requests (Callgrind), which nixpkgs has on Linux only; and the
+# allocation monitors, which replace malloc and its glibc-only relatives
+# (memalign, <malloc.h>) and are preloaded into a process on glibc systems.
+# The dCache adaptor's client library is Linux-only in nixpkgs too.
+if not with_external("valgrind"):
+    python_only("PerfTools/Callgrind")
+if not with_external("glibc"):
+    for pkg in ("AllocMonitor", "AllocMonitorPreload", "MaxMemoryPreload",
+                "PeriodicAllocMonitorPreload", "ThresholdAbortAllocMonitorPreload"):
+        python_only("PerfTools/" + pkg)
+if not with_external("dcap"):
+    python_only("FWStorage/DCacheAdaptor")
 # The legacy CSC track finder (20_1): L1Trigger/L1TMuon/python/simDigis_cff.py,
 # where the Stage-2 muon emulators are defined, imports its cfis for the
 # pre-2016 trigger. The library needs the CSCTrackFinderEmulation external,
@@ -910,12 +926,17 @@ for pkg in ("L1Trigger/Phase2L1ParticleFlow", "DQMOffline/L1Trigger",
 # --- the PPS proton transport without Hector (20_1) ------------------------
 # Every GEN-SIM step since 2016 schedules LHCTransport, which carries the
 # protons to the PPS stations. It has three methods; Run 3 (ctpps_2022) uses
-# the optical functions, only the 2016-2018 eras Hector, an external that is
-# not packaged. Without it, asking for Hector is a configuration error. (So
-# is Utilities/PPS's library, whose one function only Hector's transport
-# calls; the unit conversions the others use are a header.)
+# the optical functions, only the 2016-2018 eras Hector (pkgs/hector.nix, the
+# 20_1 build has it). Without it, asking for Hector is a configuration
+# error. (So is Utilities/PPS's library, whose one function only Hector's
+# transport calls; the unit conversions the others use are a header.) The
+# Hector-only packages keep their configuration.
 ppst = "cmssw/SimTransport/PPSProtonTransport"
-if os.path.exists(ppst + "/src/HectorTransport.cc"):
+if not with_external("hector"):
+    for pkg in ("SimTransport/HectorProducer", "Utilities/PPS",
+                "FastSimulation/CTPPSFastTrackingProducer"):
+        python_only(pkg)
+if os.path.exists(ppst + "/src/HectorTransport.cc") and not with_external("hector"):
     os.remove(ppst + "/src/HectorTransport.cc")
     os.remove(ppst + "/interface/HectorTransport.h")
     # (10_6 builds no proton transport, and its transport is written differently)
