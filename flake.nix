@@ -316,7 +316,10 @@
           # library calling dlopen, and resolves the plugin's own
           # @rpath/libpythia8.dylib through it too. Every Pythia job with a
           # CMS tune failed to set up its PDF. The prefix alone is the run
-          # path that was meant.
+          # path that was meant. ELF has the same problem by another route:
+          # the fixup's shrink-rpath drops the prefix, as libpythia8 needs no
+          # library from it, and leaves "../lib", relative to the working
+          # directory; it is put back after the fixup.
           pythia8_201 = pkgs.pythia.overrideAttrs (old: {
             postPatch = (old.postPatch or "") + pkgs.lib.optionalString isDarwin ''
               substituteInPlace Makefile \
@@ -326,6 +329,9 @@
               test -f $out/share/Pythia8/xmldoc/Index.xml
               mkdir -p $out/nix-support
               echo "export PYTHIA8DATA=$out/share/Pythia8/xmldoc" > $out/nix-support/setup-hook
+            '';
+            postFixup = (old.postFixup or "") + pkgs.lib.optionalString (!isDarwin) ''
+              patchelf --add-rpath $out/lib $out/lib/libpythia8.so
             '';
           });
 
@@ -358,7 +364,8 @@
           # The cms-data of the standard sequences, outside the release
           # (pkgs/cms-data.nix), for examples/CmsDriverChain and the
           # with-reco-data shell: the models and weight files of the
-          # reconstruction, PAT and NanoAOD, at the versions cmsdist's
+          # reconstruction, PAT and NanoAOD, and the generators' tables (EPOS's,
+          # and the parameter files of Configuration/Generator), at the versions cmsdist's
           # data/cmsswdata.txt gives for the CMSSW_20_1_X integration builds
           # (pkgs/cms-data.json; scripts/update-cms-data.py moves them to
           # another release), and the Run 2 shower libraries above.
@@ -722,17 +729,18 @@
           # hls, whose ap_int.h DataFormats/HLTReco's trigger object collections
           # include (through the Phase-2 GT candidate), so any module reading
           # HLT filter results does.
-          extraPackages_201 = [ pkgs.onetbb pkgs.fmt coral classlib hls pythia8_201 geant4_201 geant4-data_201 cicada axol1tl emtf-nn pkgs.lhapdf.pdf_sets.NNPDF31_nnlo_hessian_pdfas pkgs.lhapdf.pdf_sets.NNPDF23_lo_as_0130_qed ];
+          extraPackages_201 = [ pkgs.onetbb pkgs.fmt coral classlib hls pythia8_201 geant4_201 geant4-data_201 cicada axol1tl emtf-nn pkgs.lhapdf.pdf_sets.NNPDF31_nnlo_hessian_pdfas pkgs.lhapdf.pdf_sets.NNPDF23_lo_as_0130_qed pkgs.lhapdf.pdf_sets.CT10nlo ];
           # geant4-data is here for its setup hook alone: the ten G4*DATA
           # variables have to be in the environment of anything that runs the
           # simulation. It deliberately does not go in gen/setup-hook.sh, which
           # both releases share - putting it there would invalidate the 20_1
           # build for a variable only 10_6 uses. cicada, axol1tl and emtf-nn
           # likewise: the L1 emulation finds its hls4ml models on
-          # LD_LIBRARY_PATH. And two PDF sets on LHAPDF_DATA_PATH: NNPDF3.1,
-          # which NanoAOD's TauSpinner table initialises LHAPDF with, and the
+          # LD_LIBRARY_PATH. And three PDF sets on LHAPDF_DATA_PATH: NNPDF3.1,
+          # which NanoAOD's TauSpinner table initialises LHAPDF with, the
           # NNPDF2.3 QCD+QED LO set of the CUETP8M1 tune, which Pythia takes
-          # from LHAPDF in the Run 2 fragments (Tune:preferLHAPDF = 2).
+          # from LHAPDF in the Run 2 fragments (Tune:preferLHAPDF = 2), and
+          # CT10nlo, the set ExHuME's fragments ask for (by LHAPDF ID, 11000).
           extraPackages_10_6 = [ pkgs2205.tbb coral_2205 pythia8_2205 geant4_10_4 geant4-data ];
 
           # The cms-data example jobs can ask for on top of their release's

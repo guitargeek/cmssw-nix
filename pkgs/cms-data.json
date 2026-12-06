@@ -3,9 +3,17 @@
     "tag": "V01-05-00",
     "hash": "sha256-TSCqW1soHdJ9/91WXepObmFGTzs/+/GYnyZrscWb1Ck="
   },
+  "Configuration/Generator": {
+    "tag": "V01-14-02",
+    "hash": "sha256-apP2uXmSfpDa2leyYxdSx3KMFJR/fvTPXJwdyHP8JjI="
+  },
   "DataFormats/PatCandidates": {
     "tag": "V01-01-00",
     "hash": "sha256-p7AatUgJh8vsF1P0rZS7zuYPAXR05YaNLn2hAxQmmj8="
+  },
+  "GeneratorInterface/ReggeGribovPartonMCInterface": {
+    "tag": "V00-00-02",
+    "hash": "sha256-Xbu+MldCaCW1UobTeHkXPyPbSz33jyhPXgp15C6T+7Y="
   },
   "L1Trigger/CSCTriggerPrimitives": {
     "tag": "V00-13-00",

@@ -17,6 +17,9 @@ bins:
   - FWCore/PluginManager
   - FWCore/ParameterSet
   - IOPool/Common
+  # cmsExternalGenerator: ExternalGeneratorFilter, which recent generator
+  # fragments wrap their generator in, runs it in that helper process
+  - GeneratorInterface/Core
 subsystems:
     # Tracker alignment, for the differentiable-nuisance study:
     # MisalignedTrackerESProducer applies a misalignment scenario scaled by a

@@ -137,15 +137,16 @@ of the NanoAOD with every generated muon reconstructed.
   (with TauSpinner) and Rivet. On 20_1 on Linux, with the Fortran sources
   compiled, also Pythia 6.4.26 and the generators that are Fortran behind
   CMSSW's interface or built on Pythia 6: AMPT, Hijing, EPOS and QGSJet
-  (`ReggeGribovPartonMC`, whose tables are the cms-data
-  `GeneratorInterface-ReggeGribovPartonMCInterface` and
-  `Configuration-Generator`, not in the release), the beam halo, Exhume
-  (its PDF set, CT10nlo, is not in the release either), PYQUEN and
-  HYDJET++, and the Fortran Madgraph and Alpgen jet matching. On macOS they
-  are configuration only: Pythia 6 keeps its state in Fortran common blocks
-  that several libraries share, which Mach-O's two-level namespace would
-  give each library a copy of. Not the EvtGen and Photos decay plugins, and
-  not HYDJET 1, whose release is not downloadable outside CERN.
+  (`ReggeGribovPartonMC`, whose tables come with the standard sequences'
+  cms-data, `with-reco-data`), the beam halo, Exhume, PYQUEN and
+  HYDJET++, and the Fortran Madgraph and Alpgen jet matching. On macOS
+  these are configuration only: Pythia 6 keeps its state in Fortran common
+  blocks that several libraries share, which Mach-O's two-level namespace
+  would give each library a copy of. Fragments that run their generator in
+  a helper process (`ExternalGeneratorFilter`, as the heavy-ion ones do)
+  have it, `cmsExternalGenerator`. Not the EvtGen and Photos decay
+  plugins, and not HYDJET 1, whose release is not downloadable outside
+  CERN.
 * **The rest** — on 20_1, every other package the externals allow: the
   calibration and alignment workflows (`Calibration`, `CalibTracker`,
   `Alignment`), the conditions tools (`CondTools`), the test-beam and
