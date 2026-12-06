@@ -146,6 +146,12 @@ def cmake_dependency_lines(dependency):
     return cmake
 
 
+# The source files scram compiles by default: C++, and Fortran, which a
+# build without a Fortran compiler does not have (gen/prepare removes the
+# Fortran sources from its tree).
+SOURCE_EXTENSIONS = ["cc", "cxx", "cpp", "f", "F", "f77", "F77", "f90", "F90"]
+
+
 # The alpaka backend this build has: the serial one, the CPU. scram builds a
 # library flagged ALPAKA_BACKENDS once per backend, as <library><Backend>
 # (SerialSync, CudaAsync, ...), with the backend's ALPAKA_ACC_* define,
@@ -225,7 +231,7 @@ def complete_build_file(build_file, default_lib_name=None, in_plugin_dir=False):
         xml = '<flags EDM_PLUGIN="1"/>\n' + xml
         default_lib_name = default_lib_name + "Plugins"
     if auto:
-        patterns = ["*.cc", "*.cxx", "*.cpp"]
+        patterns = ["*." + e for e in SOURCE_EXTENSIONS]
         # ADD_SUBDIR="1" in a plugins/ directory: scram also compiles the
         # sources one directory down (EventFilter/L1TRawToDigi/plugins/
         # implementations_stage2/, ...); alpaka/ holds the per-backend
@@ -235,7 +241,7 @@ def complete_build_file(build_file, default_lib_name=None, in_plugin_dir=False):
             here = os.path.dirname(build_file)
             for d in sorted(os.listdir(here)):
                 if d != "alpaka" and os.path.isdir(os.path.join(here, d)):
-                    patterns += [f"{d}/{p}" for p in ("*.cc", "*.cxx", "*.cpp")]
+                    patterns += [f"{d}/*.{e}" for e in SOURCE_EXTENSIONS]
         xml = ('<library   file="' + " ".join(patterns) + '" name="' + default_lib_name + '">\n'
                + xml + "\n</library>")
 
@@ -469,12 +475,12 @@ def build_xml_to_cmake(root, root_node):
     cmake = CMakeLists()
 
     # scram's default source glob also picks up .cxx and .cpp (e.g. the
-    # GBRForest*.cxx files in CondFormats/EgammaObjects)
+    # GBRForest*.cxx files in CondFormats/EgammaObjects), and Fortran
     n_globbed_files = sum(
-        len(glob.glob(os.path.join(root, "src/*" + ext))) for ext in [".cc", ".cxx", ".cpp"]
+        len(glob.glob(os.path.join(root, "src/*." + ext))) for ext in SOURCE_EXTENSIONS
     )
 
-    cmake += ['file(GLOB_RECURSE SOURCE_FILES "src/*.cc" "src/*.cxx" "src/*.cpp")']
+    cmake += ['file(GLOB_RECURSE SOURCE_FILES ' + " ".join(f'"src/*.{e}"' for e in SOURCE_EXTENSIONS) + ')']
     # src/alpaka/ sources belong to per-accelerator-backend libraries that
     # scram would build separately with backend-specific defines; they are not
     # part of the base (host) library.

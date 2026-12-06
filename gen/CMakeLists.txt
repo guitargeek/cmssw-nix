@@ -95,11 +95,12 @@ endif()
 if(CMSSW_WITH_HEPMC)
   find_library(hepmc_LIBRARIES NAMES HepMC REQUIRED)
   find_path(hepmc_INCLUDE_DIRECTORIES NAMES HepMC/GenEvent.h REQUIRED)
-  # The fortran-io half of HepMC 2 (the HEPEVT_Wrapper statics the Pythia8
-  # interface uses) is a separate tool: libHepMCfio references the hepevt_
-  # fortran common, which only the Pythia8Interface plugin library defines
-  # (see gen/prepare) - linking fio from every hepmc user would make
-  # every one of them fail to dlopen.
+  # The fortran-io half of HepMC 2 (IO_HEPEVT, the HEPEVT_Wrapper statics)
+  # is a separate tool: libHepMCfio references the hepevt_ fortran common,
+  # which the generator libraries define or link (Fortran's HepEvt.F, or
+  # without Fortran the Pythia8Interface plugin's stand-in; gen/prepare
+  # adds the tool to the users) - linking fio from every hepmc user would
+  # make every one of them fail to dlopen.
   find_library(hepmcfio_LIBRARIES NAMES HepMCfio REQUIRED)
   set(hepmcfio_INCLUDE_DIRECTORIES ${hepmc_INCLUDE_DIRECTORIES})
   # scram tool names are case-insensitive; the GEM and ME0 validation
@@ -495,9 +496,43 @@ if(conifer_INCLUDE_DIRECTORIES)
   list(APPEND conifer_INCLUDE_DIRECTORIES ${json_INCLUDE_DIRECTORIES})
 endif()
 
-# The Fortran runtime, for packages with Fortran sources: this build
-# compiles none (the Fortran generator interfaces are pruned, gen/prepare).
-set(f77compiler_LIBRARIES "")
+# Fortran (20_1, on Linux): the generator interfaces with Fortran sources
+# (AMPT, Hijing, the ReggeGribovPartonMC models, the beam halo, Pythia 6's
+# glue, the classic jet matchers), and the common blocks CMSSW itself
+# allocates (HEPEVT in SimDataFormats/GeneratorProducts, PYDATA in
+# GeneratorInterface/Core). The flags of scram's gcc-f77compiler tool. The
+# f77compiler tool is the runtime, for the C++ linker; without a Fortran
+# compiler it is empty, and gen/prepare removes the Fortran sources.
+if(CMSSW_WITH_FORTRAN)
+  enable_language(Fortran)
+  set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -fno-second-underscore -O3 -std=legacy -Wno-unused-variable")
+  find_library(f77compiler_LIBRARIES NAMES gfortran HINTS ${CMAKE_Fortran_IMPLICIT_LINK_DIRECTORIES} REQUIRED)
+else()
+  set(f77compiler_LIBRARIES "")
+endif()
+
+# Pythia 6 (scram's pythia6, pythia6_headers and pydata tools): static
+# libraries, as cmsdist builds them, on LHAPDF; pydata is the PYDATA block
+# data as an object file the users link in.
+if(CMSSW_WITH_PYTHIA6)
+  find_library(_pythia6 NAMES libpythia6.a pythia6 REQUIRED)
+  find_library(_pythia6_dummy NAMES libpythia6_dummy.a pythia6_dummy REQUIRED)
+  set(pythia6_LIBRARIES ${_pythia6} ${_pythia6_dummy} ${lhapdf_LIBRARIES} ${f77compiler_LIBRARIES})
+  find_path(pythia6_headers_INCLUDE_DIRECTORIES NAMES general_pythia.inc REQUIRED)
+  set(pythia6_INCLUDE_DIRECTORIES ${pythia6_headers_INCLUDE_DIRECTORIES})
+  get_filename_component(_pythia6_libdir ${_pythia6} DIRECTORY)
+  find_file(pydata_LIBRARIES NAMES pydata.o HINTS ${_pythia6_libdir} NO_DEFAULT_PATH REQUIRED)
+endif()
+# PYQUEN (jet quenching) and HYDJET++ (heavy-ion events) on Pythia 6
+if(CMSSW_WITH_PYQUEN)
+  find_library(_pyquen NAMES pyquen REQUIRED)
+  set(pyquen_LIBRARIES ${_pyquen} ${pythia6_LIBRARIES})
+endif()
+if(CMSSW_WITH_HYDJET2)
+  find_library(_hydjet2 NAMES hydjet2 REQUIRED)
+  set(hydjet2_LIBRARIES ${_hydjet2} ${pyquen_LIBRARIES})
+  find_path(hydjet2_INCLUDE_DIRECTORIES NAMES Hydjet2.h REQUIRED)
+endif()
 
 # sockets: scram's system libraries for sockets and dynamic loading (crypt,
 # dl, rt), of which PerfTools uses dlsym. Empty where that is in the C

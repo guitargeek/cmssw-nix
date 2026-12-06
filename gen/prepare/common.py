@@ -7,8 +7,9 @@ the CMSSW version string as argument (e.g. CMSSW_10_6_30), --with-tensorflow
 when the build has the TensorFlow C++ API (pkgs/tensorflow-cc.nix) and
 --with-tauolapp when it has Tauola++ (pkgs/tauolapp.nix): their users are then
 kept rather than pruned. Likewise --with-<name> for the other externals
-pkgs/cmssw.nix passes on (dcap, hector, mpi, valgrind), and --with-glibc when
-the C library is glibc.
+pkgs/cmssw.nix passes on (dcap, hector, mpi, valgrind, pythia6, pyquen,
+hydjet2), --with-fortran when the build has a Fortran compiler, and
+--with-glibc when the C library is glibc.
 
     python3 gen/prepare CMSSW_20_1_X_2026-12-02-1455 --with-tensorflow --with-tauolapp
 
@@ -37,6 +38,9 @@ with_tauolapp = "--with-tauolapp" in sys.argv[2:]
 def with_external(name):
     """Whether the build has the external (--with-<name>)."""
     return f"--with-{name}" in sys.argv[2:]
+
+
+with_fortran = with_external("fortran")
 
 
 def edit(path, editor, required=True):

@@ -399,6 +399,12 @@
           };
           perfetto-sdk = pkgs.callPackage ./pkgs/perfetto-sdk.nix { };
 
+          # Pythia 6 and the heavy-ion generators built on it (Linux: their
+          # Fortran common blocks are shared across libraries the ELF way)
+          pythia6 = pkgs.callPackage ./pkgs/pythia6.nix { };
+          pyquen = pkgs.callPackage ./pkgs/pyquen.nix { inherit pythia6; };
+          hydjet2 = pkgs.callPackage ./pkgs/hydjet2.nix { inherit pythia6 pyquen root; };
+
           # Of the L1 menus, the one the 20_1 Global Trigger emulator's
           # defaults name (simGtStage2Digis, PrescalesVetosFract_cff), with
           # its prescale and mask tables: 11 MB of the repository's 80.
@@ -632,7 +638,13 @@
               # Linux only in nixpkgs: the dCache client, and valgrind's
               # client-request headers (PerfTools/Callgrind)
               inherit (pkgs) dcap valgrind;
+              # Linux only here: Pythia 6's state is Fortran common blocks
+              # that several libraries share, which Mach-O's two-level
+              # namespace would give each library a copy of
+              inherit pythia6 pyquen hydjet2;
             };
+            # the Fortran sources (Linux, as Pythia 6)
+            fortran = if isDarwin then null else pkgs.gfortran;
           };
 
           # ROOT 6.24 from nixos-22.05 is already built with C++17 (the gcc 11

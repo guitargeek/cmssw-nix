@@ -41,6 +41,11 @@
 # The script runs clang++ only to ask it for its default include paths, so
 # clangTools can be null where the stdenv compiler is clang itself.
 , clangTools ? null
+# a Fortran compiler (gfortran): the packages with Fortran sources, and
+# Pythia 6 and what builds on it; without one, gen/prepare removes them.
+# CMake's Fortran compiler only, not a nativeBuildInput: its wrapper's setup
+# hook would make CC and CXX its own gcc.
+, fortran ? null
 , libclangPython ? null
 , legacySiteConf ? false
 # darwin: raises the macOS deployment target of the build (nixpkgs'
@@ -149,6 +154,10 @@ let
     # the Perfetto tracing SDK
     { name = "valgrind"; flag = "VALGRIND"; inputs = p: [ p p.dev ]; }
     { name = "perfetto"; flag = "PERFETTO"; }
+    # Pythia 6 (with --with-fortran), and the heavy-ion generators on it
+    { name = "pythia6"; flag = "PYTHIA6"; }
+    { name = "pyquen"; flag = "PYQUEN"; }
+    { name = "hydjet2"; flag = "HYDJET2"; }
   ];
 
   presentExternals = map (e: {
@@ -165,7 +174,8 @@ let
     + lib.optionalString (externals ? tauolapp) " --with-tauolapp"
     # the externals whose users gen/prepare prunes when the build has none
     + lib.concatMapStrings (n: lib.optionalString (externals ? ${n}) " --with-${n}")
-        [ "dcap" "hector" "mpi" "valgrind" ]
+        [ "dcap" "hector" "mpi" "valgrind" "pythia6" "pyquen" "hydjet2" ]
+    + lib.optionalString (fortran != null) " --with-fortran"
     # the C library: PerfTools' allocation monitors replace glibc's malloc
     + lib.optionalString stdenv.hostPlatform.isGnu " --with-glibc";
   tensorflow-cc = external "tensorflow-cc";
@@ -273,6 +283,8 @@ stdenv.mkDerivation {
       ${lib.optionalString (conifer-src != null)
         "-Dconifer_INCLUDE_DIRECTORIES=${conifer-src}/conifer/backends/cpp/include"} \
       ${lib.concatMapStrings (e: "-DCMSSW_WITH_${e.flag}=ON ") (lib.filter (e: e.flag != null) presentExternals)} \
+      ${lib.optionalString (fortran != null)
+        "-DCMSSW_WITH_FORTRAN=ON -DCMAKE_Fortran_COMPILER=${fortran}/bin/gfortran"} \
       -DCMSSW_VERSION=${version} \
       -DCMSSW_BUILD_BIN=ON \
       -DCMSSW_BUILD_PLUGINS=ON \
@@ -315,6 +327,14 @@ stdenv.mkDerivation {
         find $out/src/$pkg -name CMakeLists.txt -delete
       fi
     done
+
+    # externals' data that CMSSW finds by edm::FileInPath, which scram's
+    # tools put on CMSSW_SEARCH_PATH and which here is in the release area
+    # (a directory link: FileInPath refuses a file that is a link)
+    ${lib.optionalString (externals ? hydjet2) ''
+      mkdir -p $out/src/externals
+      ln -s ${externals.hydjet2}/data/externals/hydjet2 $out/src/externals/hydjet2
+    ''}
 
     # Generate the fillDescriptions-based *_cfi.py files (scram's
     # "cfipython"), so the standard configuration files can import them. The

@@ -3,14 +3,25 @@ it.
 
 CMSSW's BuildFiles declare dependencies on externals this build does not
 package (TensorFlow without --with-tensorflow, the Triton client, PyTorch,
-the Fortran generators, the GPU backends, and where a build has none of them
-Hector, MPI, valgrind and dCache), on packages
+the GPU backends, and where a build has none of them Hector, MPI, valgrind,
+dCache, a Fortran compiler and Pythia 6), on packages
 outside its scope, and some that are stale or that scram only resolved
 transitively. Where a library is otherwise in scope, the few files that need
 the missing piece are pruned (or stubbed, so that a configuration asking for
 them fails with a clear message) instead of losing the whole library.
 """
 from common import *  # noqa: F401,F403
+
+# --- the Fortran sources without a Fortran compiler (all versions) ----------
+# gen/cmssw_cmake.py compiles a package's Fortran sources, as scram does. A
+# build without a Fortran compiler has none: what they define is stood in for
+# below (the common blocks the C++ side shares, in the generator section), or
+# their packages are configuration only.
+if not with_fortran:
+    for root, _, files in os.walk("cmssw"):
+        for name in files:
+            if name.rsplit(".", 1)[-1] in ("f", "F", "f77", "F77", "f90", "F90"):
+                os.remove(os.path.join(root, name))
 
 # --- only the plain cmsRun (all versions) ------------------------------------
 
@@ -698,12 +709,12 @@ if os.path.exists(p8i):
         drop_tool_deps(nano + "/plugins/BuildFile.xml",
                        ["DQMServices/Core", "PhysicsTools/TensorFlow"])
 
-    # GeneratorInterface/PartonShowerVeto: keep only the fastjet-based MLM
-    # matching (JetMatchingMGFastJet, the production scheme for
-    # Madgraph+Pythia8). The classic Madgraph/Alpgen matchers drive fortran
-    # code (ME2pythia.f, alpg_match.F) and the pythia6/alpgen externals.
+    # GeneratorInterface/PartonShowerVeto without Fortran or Pythia 6: keep
+    # only the fastjet-based MLM matching (JetMatchingMGFastJet, the
+    # production scheme for Madgraph+Pythia8). The classic Madgraph/Alpgen
+    # matchers drive fortran code (ME2pythia.f, alpg_match.F) and Pythia 6.
     psv = "cmssw/GeneratorInterface/PartonShowerVeto"
-    if os.path.exists(psv):
+    if os.path.exists(psv) and not (with_fortran and with_external("pythia6")):
         for f in ["/src/JetMatchingMadgraph.cc", "/src/JetMatchingAlpgen.cc"]:
             if os.path.exists(psv + f):
                 os.remove(psv + f)
@@ -747,33 +758,36 @@ if os.path.exists(p8i):
         edit("cmssw/GeneratorInterface/Pythia8Interface/plugins/JetMatchingHook.cc", _prune_hook)
 
 
-    # JetMatchingMGFastJet declares the MEMAIN/UPPRIV/OUTTREE fortran common
-    # blocks extern; their definitions lived in the fortran files we do not
-    # compile. The fortran side is gone, so define them here instead.
-    edit(psv + "/src/JetMatchingMGFastJet.cc",
-         lambda src: src.replace("extern struct", "struct"))
+    # Without Fortran, the common blocks the Fortran sources allocate:
+    # JetMatchingMGFastJet declares MEMAIN/UPPRIV/OUTTREE extern, defined in
+    # ME2pythia.f; define them here instead.
+    if not with_fortran:
+        edit(psv + "/src/JetMatchingMGFastJet.cc",
+             lambda src: src.replace("extern struct", "struct"))
 
     # The HEPEVT fortran common block, used through HepMC's HEPEVT_Wrapper by
-    # the legacy jet-matching input converter (Py8toJetInput). In a scram
-    # build the fortran generator objects allocate it; this build compiles no
-    # fortran, so define the symbol here. The size must match the
-    # HEPEVT_EntriesAllocation (200000) that HepMC itself was compiled with.
-    with open(p8i + "/src/HepevtCommonBlock.cc", "w") as f:
-        f.write(
-            "// see gen/prepare: the HEPEVT/HEPRUP/HEPEUP fortran common\n"
-            "// blocks, normally allocated by fortran generator objects that this\n"
-            "// build does not have\n"
-            "#include <cstddef>\n"
-            "#include \"SimDataFormats/GeneratorProducts/interface/LHECommonBlocks.h\"\n"
-            "namespace {\n"
-            "  constexpr std::size_t kEntries = 200000;  // HepMC's HEPEVT_EntriesAllocation\n"
-            "}\n"
-            "extern \"C\" {\n"
-            "  alignas(16) char hepevt_[sizeof(long int) * (2 + 6 * kEntries) +\n"
-            "                           sizeof(double) * (9 * kEntries)];\n"
-            "  HEPRUP_ heprup_;\n"
-            "  HEPEUP_ hepeup_;\n"
-            "}\n")
+    # the legacy jet-matching input converter (Py8toJetInput), and the LHE
+    # ones (HEPRUP, HEPEUP). In a scram build the Fortran sources allocate
+    # them (SimDataFormats/GeneratorProducts' HepEvt.F, the matchers'); this
+    # build defines them here when it compiles no Fortran. The size must match
+    # the HEPEVT_EntriesAllocation (200000) that HepMC itself was compiled with.
+    if not with_fortran:
+        with open(p8i + "/src/HepevtCommonBlock.cc", "w") as f:
+            f.write(
+                "// see gen/prepare: the HEPEVT/HEPRUP/HEPEUP fortran common\n"
+                "// blocks, normally allocated by fortran generator objects that this\n"
+                "// build does not have\n"
+                "#include <cstddef>\n"
+                "#include \"SimDataFormats/GeneratorProducts/interface/LHECommonBlocks.h\"\n"
+                "namespace {\n"
+                "  constexpr std::size_t kEntries = 200000;  // HepMC's HEPEVT_EntriesAllocation\n"
+                "}\n"
+                "extern \"C\" {\n"
+                "  alignas(16) char hepevt_[sizeof(long int) * (2 + 6 * kEntries) +\n"
+                "                           sizeof(double) * (9 * kEntries)];\n"
+                "  HEPRUP_ heprup_;\n"
+                "  HEPEUP_ hepeup_;\n"
+                "}\n")
 
     # ... and the fio half of HepMC 2 is linked only here, where the fortran
     # commons it references are defined (see the hepmcfio tool note in
@@ -793,12 +807,51 @@ if os.path.exists(p8i):
 
 # --- GeneratorInterface/GenFilters without Pythia 6 --------------------------
 # PythiaMomDauFilter looks particles up in Pythia 6's tables (PYCOMP and the
-# PYDAT2 common block): the one filter that needs the pythia6 external, which
-# this build does not have. The other filters stay.
+# PYDAT2 common block): the one filter that needs the pythia6 external. The
+# other filters stay.
 genfilters = "cmssw/GeneratorInterface/GenFilters/plugins"
-if os.path.exists(genfilters + "/PythiaMomDauFilter.cc"):
-    os.remove(genfilters + "/PythiaMomDauFilter.cc")
-drop_tool_deps(genfilters + "/BuildFile.xml", ["pythia6"])
+if not with_external("pythia6"):
+    if os.path.exists(genfilters + "/PythiaMomDauFilter.cc"):
+        os.remove(genfilters + "/PythiaMomDauFilter.cc")
+    drop_tool_deps(genfilters + "/BuildFile.xml", ["pythia6"])
+
+# --- HepMC's HEPEVT interface for the Fortran generators (20_1) ------------
+# The generators that hand their events over through the HEPEVT common
+# block read it with HepMC 2's IO_HEPEVT and HEPEVT_Wrapper, from its
+# Fortran-I/O library. cmsdist links HepMC statically, so its hepmc tool
+# carries that library and a user pulls in only what it uses. nixpkgs' HepMC
+# is shared, and libHepMCfio needs the HEPEVT common defined wherever it is
+# loaded: it is the hepmcfio tool here, which these users link.
+if with_fortran:
+    for root, _, files in os.walk("cmssw"):
+        parts = root.split(os.sep)
+        if len(parts) < 4 or parts[3] not in ("src", "plugins") or "test" in parts:
+            continue
+        if not any(f.endswith((".cc", ".cpp")) and re.search(
+                r"IO_HEPEVT|HEPEVT_Wrapper", open(os.path.join(root, f), errors="replace").read())
+                for f in files):
+            continue
+        bf = os.path.join(*parts[:3], "BuildFile.xml") if parts[3] == "src" \
+            else os.path.join(*parts[:4], "BuildFile.xml")
+        if os.path.exists(bf):
+            edit(bf, required=False, editor=lambda xml: xml if "hepmcfio" in xml
+                 else '<use name="hepmcfio"/>\n' + xml)
+
+# --- the Fortran generators (20_1) ------------------------------------------
+# Generators whose physics is Fortran behind a C++ interface, and those on
+# Pythia 6 and the heavy-ion generators built on it: configuration only
+# where the build lacks what they need.
+for pkg, needs in [
+        ("AMPTInterface", ["fortran"]),
+        ("BeamHaloGenerator", ["fortran"]),
+        ("HijingInterface", ["fortran"]),
+        ("ReggeGribovPartonMCInterface", ["fortran"]),
+        ("Pythia6Interface", ["fortran", "pythia6"]),
+        ("ExhumeInterface", ["fortran", "pythia6"]),
+        ("PyquenInterface", ["fortran", "pythia6", "pyquen"]),
+        ("Hydjet2Interface", ["fortran", "pythia6", "pyquen", "hydjet2"])]:
+    if not all(with_external(n) for n in needs):
+        python_only("GeneratorInterface/" + pkg)
 
 # --- the PAT MVA producers without TensorFlow (20_1) ------------------------
 # BaseMVAValueMapProducer, the template behind the PAT and NanoAOD MVA value

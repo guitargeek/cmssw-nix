@@ -8,10 +8,8 @@
 # packers and unpackers with the streamer format; then to every package the
 # build's externals allow (gen/rank_blockers.py lists any that would build
 # and are not here). Left out are the packages that need externals the flake
-# does not have, or Fortran, which the build does not compile: the event
-# display (ROOT's GUI and OpenGL), the Oracle online databases, the
-# generators besides Pythia 8 (Pythia 6, Hydjet, Herwig 7, Sherpa, CepGen,
-# and the Fortran ones: AMPT, Hijing, EPOS and QGSJet, the beam halo),
+# does not have: the event display (ROOT's GUI and OpenGL), the Oracle
+# online databases, the generators HYDJET 1, Herwig 7, Sherpa and CepGen,
 # PyTorch, TensorFlow's AOT runtime, Millepede, and the static analyzer;
 # and the plugins listed under no_plugins, for the same reason.
 bins:
@@ -755,11 +753,13 @@ subsystems:
         # the implementations in their plugins/ link externals that are not
         # packaged, and ExternalDecayDriver creates them through plugin
         # factories, so a configuration that does not ask for external
-        # decays never notices. Tauola's are built (pkgs/tauolapp.nix). Pythia's own EvtGen adapter is stubbed, and the
-        # fortran Madgraph/Alpgen matchers pruned (gen/prepare). Not the
-        # generators that are Fortran behind a C++ front end (AMPT, Hijing,
-        # the ReggeGribovPartonMC models, the beam halo): this build compiles
-        # no Fortran.
+        # decays never notices. Tauola's are built (pkgs/tauolapp.nix). Pythia's own EvtGen adapter is stubbed. With
+        # a Fortran compiler (Linux), also the generators that are Fortran
+        # behind a C++ front end (AMPT, Hijing, the ReggeGribovPartonMC
+        # models, the beam halo), Pythia 6 with Exhume, PYQUEN and HYDJET++,
+        # and the Fortran Madgraph/Alpgen matchers; without one they are
+        # configuration only (gen/prepare). Not HYDJET 1: its release is not
+        # downloadable outside CERN.
         no_plugins:
           - EvtGenInterface
           - PhotosInterface
@@ -777,6 +777,14 @@ subsystems:
           - RivetInterface
           - AlpgenInterface
           - CosmicMuonGenerator
+          - AMPTInterface
+          - BeamHaloGenerator
+          - ExhumeInterface
+          - HijingInterface
+          - Hydjet2Interface
+          - PyquenInterface
+          - Pythia6Interface
+          - ReggeGribovPartonMCInterface
           - GenExtensions
           - GenFilters
           - GenHDF5Interface

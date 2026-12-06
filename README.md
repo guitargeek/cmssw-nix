@@ -1,6 +1,6 @@
 # CMSSW on nix
 
-A nix flake that packages most of CMSSW — 1,332 of the 1,381 packages of
+A nix flake that packages most of CMSSW — 1,340 of the 1,381 packages of
 its development head (`master`, the 20_1_X cycle), and 494 of the 1,255 of the Run-2
 ultra-legacy release `CMSSW_10_6_30` — built with CMake instead of scram, so that people outside the CMS collaboration can run the CMS
 **event-processing workflow end to end** on their own machine: event
@@ -134,9 +134,18 @@ of the NanoAOD with every generated muon reconstructed.
 * **Simulation and generation** — Geant4 with `SimG4Core`/`SimG4CMS`, and
   Pythia 8 with `GeneratorInterface`: the 8.240 CMS fork for 10_6, and
   8.317 for 20_1, the version CMS builds it with; on 20_1 also Tauola++
-  (with TauSpinner) and Rivet. Not the EvtGen and Photos decay plugins, or
-  the fortran-based Madgraph and Alpgen jet matching (the FastJet-based
-  MLM matching is there).
+  (with TauSpinner) and Rivet. On 20_1 on Linux, with the Fortran sources
+  compiled, also Pythia 6.4.26 and the generators that are Fortran behind
+  CMSSW's interface or built on Pythia 6: AMPT, Hijing, EPOS and QGSJet
+  (`ReggeGribovPartonMC`, whose tables are the cms-data
+  `GeneratorInterface-ReggeGribovPartonMCInterface` and
+  `Configuration-Generator`, not in the release), the beam halo, Exhume
+  (its PDF set, CT10nlo, is not in the release either), PYQUEN and
+  HYDJET++, and the Fortran Madgraph and Alpgen jet matching. On macOS they
+  are configuration only: Pythia 6 keeps its state in Fortran common blocks
+  that several libraries share, which Mach-O's two-level namespace would
+  give each library a copy of. Not the EvtGen and Photos decay plugins, and
+  not HYDJET 1, whose release is not downloadable outside CERN.
 * **The rest** — on 20_1, every other package the externals allow: the
   calibration and alignment workflows (`Calibration`, `CalibTracker`,
   `Alignment`), the conditions tools (`CondTools`), the test-beam and
@@ -149,13 +158,11 @@ of the NanoAOD with every generated muon reconstructed.
   formats moved to versioned namespaces, cms-sw/cmssw#50968), and the
   profilers of `PerfTools` (Perfetto, Callgrind, the allocation monitors,
   jemalloc's heap profiles). The dCache adaptor, Callgrind and the
-  allocation monitors are Linux-only. Not built at all are the 49 packages
-  that need externals the flake does not have, or Fortran, which the build
-  does not compile: the event display (Fireworks: ROOT's GUI and OpenGL),
-  the Oracle online databases, the generators besides Pythia 8 (Pythia 6,
-  Hydjet, Herwig 7, Sherpa, CepGen, and the Fortran ones: AMPT, Hijing,
-  EPOS and QGSJet, the beam halo), PyTorch, TensorFlow's AOT runtime,
-  Millepede, and the static analyzer of CMSSW's own code.
+  allocation monitors are Linux-only. Not built at all are the 41 packages
+  that need externals the flake does not have: the event display
+  (Fireworks: ROOT's GUI and OpenGL), the Oracle online databases, the
+  generators HYDJET 1, Herwig 7, Sherpa and CepGen, PyTorch, TensorFlow's
+  AOT runtime, Millepede, and the static analyzer of CMSSW's own code.
 
 Machine learning: on 20_1 the TensorFlow C++ API (from nixpkgs' binary
 wheel, [pkgs/tensorflow-cc.nix](pkgs/tensorflow-cc.nix)), ONNX Runtime and
@@ -177,7 +184,8 @@ ONNXRuntime, XGBoost, fastjet, clhep, …). Packaged here in
 frontier client, cms-md5, HepPDT, lwtnn, Pythia 8 (the CMS fork, for 10_6), the Xilinx
 HLS headers, the hls4ml emulator interface and the L1 trigger's hls4ml
 models, DD4hep, classlib, the L1 menu library utm, vdt, Tauola++, FFTJet,
-Hector, the Perfetto tracing SDK, the TensorFlow C++ API out of its wheel,
+Hector, the Perfetto tracing SDK, Pythia 6, PYQUEN, HYDJET++, the
+TensorFlow C++ API out of its wheel,
 and a standalone Minuit2 for the 10_6-era ROOT. The cms-data the standard sequences read (some 1.5 GB), and
 the shower libraries a Run 2 simulation reads (0.9 GB), are not part of the
 default release: `cmssw_20_1-with-reco-data` is the same build with them
