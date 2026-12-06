@@ -27,6 +27,8 @@
 , alpaka-src ? null
 # the header-only xtd math functions (20_1-era)
 , xtd-src ? null
+# the header-only conifer BDT inference (20_1-era)
+, conifer-src ? null
 # The optional externals, by the name in optionalExternals below: whatever
 # a release passes here goes into buildInputs and switches on its tool block
 # in gen/CMakeLists.txt (CMSSW_WITH_<flag>). Only what is passed is used:
@@ -248,6 +250,8 @@ stdenv.mkDerivation {
       ${lib.optionalString (alpaka-src != null)
         "-DCMSSW_WITH_ALPAKA=ON -Dalpaka_INCLUDE_DIRECTORIES=${alpaka-src}/include"} \
       ${lib.optionalString (xtd-src != null) "-Dxtd_INCLUDE_DIRECTORIES=${xtd-src}/include"} \
+      ${lib.optionalString (conifer-src != null)
+        "-Dconifer_INCLUDE_DIRECTORIES=${conifer-src}/conifer/backends/cpp/include"} \
       ${lib.concatMapStrings (e: "-DCMSSW_WITH_${e.flag}=ON ") (lib.filter (e: e.flag != null) presentExternals)} \
       -DCMSSW_VERSION=${version} \
       -DCMSSW_BUILD_BIN=ON \

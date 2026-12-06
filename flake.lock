@@ -136,6 +136,23 @@
         "type": "github"
       }
     },
+    "conifer-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1743434578,
+        "narHash": "sha256-ikZZsXO/vlLSh2M7g/okbZikn6s7Jp/Iet4bX2gIqFA=",
+        "owner": "thesps",
+        "repo": "conifer",
+        "rev": "a9a9be02038cbbe5b867d6b472681c7326f0f54a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "thesps",
+        "ref": "v1.7",
+        "repo": "conifer",
+        "type": "github"
+      }
+    },
     "coral-src": {
       "flake": false,
       "locked": {
@@ -493,6 +510,7 @@
         "cms-md5-src": "cms-md5-src",
         "cmssw-10_6-src": "cmssw-10_6-src",
         "cmssw-src": "cmssw-src",
+        "conifer-src": "conifer-src",
         "coral-src": "coral-src",
         "dd4hep-src": "dd4hep-src",
         "ecal-deadchannel-data": "ecal-deadchannel-data",

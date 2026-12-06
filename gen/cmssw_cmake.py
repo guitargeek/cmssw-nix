@@ -401,7 +401,10 @@ def write_cmake_for_target(cmake, root, elem, n_src_files, root_node, global_lib
 
     # If no dictionary headers were declared explicitly, but the conventional
     # classes.h / classes_def.xml pair exists, generate a dictionary for it.
-    if len(flags["LCG_DICT_HEADER"]) == 0 and os.path.exists(os.path.join(root, "src/classes.h")):
+    # Both: AnalysisDataFormats/EWK has a classes.h and no selection file,
+    # which scram builds without a dictionary.
+    if len(flags["LCG_DICT_HEADER"]) == 0 and all(
+            os.path.exists(os.path.join(root, "src", f)) for f in ("classes.h", "classes_def.xml")):
         flags["LCG_DICT_HEADER"] = ["classes.h"]
         flags["LCG_DICT_XML"] = ["classes_def.xml"]
 

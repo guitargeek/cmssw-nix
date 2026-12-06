@@ -1,6 +1,6 @@
 # CMSSW on nix
 
-A nix flake that packages most of CMSSW — 1,070 of the 1,381 packages of
+A nix flake that packages most of CMSSW — 1,318 of the 1,381 packages of
 its development head (`master`, the 20_1_X cycle), and 494 of the 1,255 of the Run-2
 ultra-legacy release `CMSSW_10_6_30` — built with CMake instead of scram, so that people outside the CMS collaboration can run the CMS
 **event-processing workflow end to end** on their own machine: event
@@ -104,16 +104,16 @@ of the NanoAOD with every generated muon reconstructed.
   global triggers, Stage-2 and legacy, with the lookup tables of
   `L1Trigger-L1TMuon` and the 2022 L1 menu from `L1Trigger-L1TGlobal`.
   The trained models the Run 3 emulation loads at run time are packaged too
-  (CICADA, AXOL1TL, the EMTF network). Not the Phase-2 calorimeter and
-  particle-flow trigger, which need the conifer BDT library, and the legacy
-  CSC track finder only as configuration (its external is not packaged).
+  (CICADA, AXOL1TL, the EMTF network), and the conifer BDT library of the
+  Phase-2 track trigger (`TrackFindingTracklet`, `TrackerTFP`,
+  `L1TTrackMatch`). Not the Phase-2 calorimeter and particle-flow trigger,
+  which need two more hls4ml models (L1METML, TOoLLiP), and the legacy CSC
+  track finder only as configuration (its external is not packaged).
 * **Validation and offline DQM** — on 20_1, `Validation` and `DQMOffline`,
   with the truth they compare against (TrackingParticles from the mixing
   module, the track associators) and the rest of the DQM framework
-  (`DQMServices/Components`, the DQM file formats and sources). Not what
-  validates the Phase-2 L1 trigger, which needs TensorFlow or conifer:
-  `DQMOffline/L1Trigger`, `Validation/SiTrackerPhase2V`, and the plugins
-  of `Validation/HGCalValidation`.
+  (`DQMServices/Components`, the DQM file formats and sources). Not
+  `DQMOffline/L1Trigger`, which monitors the Phase-2 particle-flow trigger.
 * **DQM** — on 20_1, the subsystem monitors and clients of `DQM/` for
   every detector and the L1 trigger. Not the two that write to the online
   databases (`EcalMonitorDbModule`, `SiStripCommissioningDbClients`: Oracle
@@ -138,6 +138,18 @@ of the NanoAOD with every generated muon reconstructed.
   (with TauSpinner) and Rivet. Not the EvtGen and Photos decay plugins, or
   the fortran-based Madgraph and Alpgen jet matching (the FastJet-based
   MLM matching is there).
+* **The rest** — on 20_1, every other package the externals allow: the
+  calibration and alignment workflows (`Calibration`, `CalibTracker`,
+  `Alignment`), the conditions tools (`CondTools`), the test-beam and
+  forward-proton packages, the framework's test modules, the RNTuple I/O
+  of `FWIO`, and the analysis packages (`TopQuarkAnalysis`,
+  `PhysicsTools/Heppy`). Not built at all are the 63 packages that need
+  externals the flake does not have, or Fortran, which the build does not
+  compile: the event display (Fireworks: ROOT's GUI and OpenGL), the
+  Oracle online databases, the generators besides Pythia 8 (Pythia 6,
+  Hydjet, Herwig 7, Sherpa, and the Fortran ones: AMPT, Hijing, EPOS and
+  QGSJet, the beam halo), PyTorch, remote storage (XRootD, davix, dcap),
+  MPI, Hector, Millepede, FFTJet, and the profiler hooks of `PerfTools`.
 
 Machine learning: on 20_1 the TensorFlow C++ API (from nixpkgs' binary
 wheel, [pkgs/tensorflow-cc.nix](pkgs/tensorflow-cc.nix)), ONNX Runtime and
@@ -145,8 +157,8 @@ XGBoost, so the reconstruction's networks (the tracking DNNs, mkFit,
 DeepCore, DeepTau, DeepMET, DeepSC) are built. One protobuf runs in the
 process, TensorFlow's 6.31.1, which ONNX Runtime and the release are built
 against too ([flake.nix](flake.nix)). Deliberately out: the Triton
-inference client (SONIC), PyTorch, and the conifer BDT library, whose
-consumers are pruned at prepare time and fail loudly if configured. Where configuration
+inference client (SONIC) and PyTorch, whose consumers are pruned at
+prepare time and fail loudly if configured. Where configuration
 code imports the cfi of such a module anyway (to swap it in under a process
 modifier), the install phase writes a placeholder for it
 ([gen/placeholder_cfis.py](gen/placeholder_cfis.py)), so the configuration

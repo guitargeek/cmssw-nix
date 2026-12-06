@@ -49,6 +49,10 @@ else()
   set(CMAKE_CXX_STANDARD 20)
 endif()
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# As scram defines it for everything compiled against a release: some
+# headers (the Phase-2 L1 trigger's) select their CMSSW code by it, class
+# layouts included.
+add_compile_definitions(CMSSW_GIT_HASH="$ENV{CMSSW_VERSION}")
 
 include_directories(${CMSSW_BASE}/src)
 link_directories(${CMSSW_BASE}/lib)

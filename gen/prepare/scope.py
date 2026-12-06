@@ -3,7 +3,7 @@ it.
 
 CMSSW's BuildFiles declare dependencies on externals this build does not
 package (TensorFlow without --with-tensorflow, the Triton client, PyTorch,
-conifer, Hector, MPI, the Fortran generators, the GPU backends), on packages
+Hector, MPI, the Fortran generators, the GPU backends), on packages
 outside its scope, and some that are stale or that scram only resolved
 transitively. Where a library is otherwise in scope, the few files that need
 the missing piece are pruned (or stubbed, so that a configuration asking for
@@ -464,12 +464,6 @@ for path, patterns in [
             os.remove(f)
     for bf in [path + "/BuildFile.xml", path + "/plugins/BuildFile.xml"]:
         drop_tool_deps(bf, PRUNED_DEPS)
-# declared, but used by no source of the package (which needs only the
-# track-trigger data formats); the associations need the conifer external
-drop_tool_deps("cmssw/RecoMuon/TrackerSeedGenerator/BuildFile.xml",
-               ["SimTracker/TrackTriggerAssociation"])
-drop_tool_deps("cmssw/RecoMuon/TrackerSeedGenerator/plugins/BuildFile.xml",
-               ["SimTracker/TrackTriggerAssociation"])
 
 # --- only the serial alpaka backend (all versions) --------------------------
 # Libraries flagged ALPAKA_BACKENDS are built once per accelerator backend by
@@ -796,6 +790,15 @@ if os.path.exists(p8i):
              '<use   name="FWCore/Framework"/>',
              '<use   name="FWCore/Framework"/>\n<use   name="SimDataFormats/GeneratorProducts"/>'))
 
+# --- GeneratorInterface/GenFilters without Pythia 6 --------------------------
+# PythiaMomDauFilter looks particles up in Pythia 6's tables (PYCOMP and the
+# PYDAT2 common block): the one filter that needs the pythia6 external, which
+# this build does not have. The other filters stay.
+genfilters = "cmssw/GeneratorInterface/GenFilters/plugins"
+if os.path.exists(genfilters + "/PythiaMomDauFilter.cc"):
+    os.remove(genfilters + "/PythiaMomDauFilter.cc")
+drop_tool_deps(genfilters + "/BuildFile.xml", ["pythia6"])
+
 # --- the PAT MVA producers without TensorFlow (20_1) ------------------------
 # BaseMVAValueMapProducer, the template behind the PAT and NanoAOD MVA value
 # maps, evaluates with TMVA, ONNXRuntime or TensorFlow. The TensorFlow C++
@@ -895,13 +898,13 @@ if os.path.exists(hltl1 + ".cc"):
         "      // the track mode: bits 16-19 of the pt LUT address (pt_address)\n"
         "      csctfMode = (trk->first.ptLUTAddress() >> 16) & 0xf;\n"))
 drop_tool_deps("cmssw/HLTrigger/Muon/plugins/BuildFile.xml", ["L1Trigger/CSCTrackFinder"])
-# The Phase-2 L1 particle-flow trigger and track matching, and the L1 DQM
-# that monitors them (20_1): the standard sequences import their
-# configuration under the Phase-2 modifiers; their code needs the conifer
-# BDT external. SONIC's Triton client (the producers' remote-inference
-# variants, behind process modifiers) likewise.
-for pkg in ("L1Trigger/Phase2L1ParticleFlow", "L1Trigger/L1TTrackMatch",
-            "DQMOffline/L1Trigger", "HeterogeneousCore/SonicTriton"):
+# The Phase-2 L1 particle-flow trigger, and the L1 DQM that monitors it
+# (20_1): the standard sequences import their configuration under the
+# Phase-2 modifiers; its code needs two hls4ml models this build does not
+# package (L1METML, TOoLLiP). SONIC's Triton client (the producers'
+# remote-inference variants, behind process modifiers) likewise.
+for pkg in ("L1Trigger/Phase2L1ParticleFlow", "DQMOffline/L1Trigger",
+            "HeterogeneousCore/SonicTriton"):
     python_only(pkg)
 
 # --- the PPS proton transport without Hector (20_1) ------------------------
@@ -934,7 +937,8 @@ if os.path.exists(path + "/src/PythiaDecays.cc") and "pydata" not in open(path +
 # --- externals declared but not used (all versions) -------------------------
 # BuildFiles that declare externals none of the code built here uses, and
 # that this build does not provide: expat (declared across SimG4Core since
-# Geant4's GDML reader needed it), ktjet, and cppunit for a plugin library
+# Geant4's GDML reader needed it), ktjet (RecoJets, PhysicsTools/Heppy), and
+# cppunit for a plugin library
 # without tests. In 10_6 also boost_python, which only CondCore/Utilities'
 # payload inspector headers include (no library built here includes them),
 # and classlib in RecoBTag/Combined, which nothing there includes.
@@ -947,6 +951,7 @@ for root, dirs, files in os.walk("cmssw"):
             if '"expat"' in f.read():
                 drop_tool_deps(path, ["expat"])
 drop_tool_deps("cmssw/RecoJets/JetAlgorithms/BuildFile.xml", ["ktjet"])
+drop_tool_deps("cmssw/PhysicsTools/Heppy/BuildFile.xml", ["ktjet"])
 drop_tool_deps("cmssw/CondFormats/Common/plugins/BuildFile.xml", ["cppunit"])
 if release_cycle < (11, 0):
     for path in ("cmssw/CondCore/Utilities/BuildFile.xml", "cmssw/CondCore/Utilities/plugins/BuildFile.xml"):

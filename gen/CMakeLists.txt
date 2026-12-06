@@ -39,6 +39,10 @@ if(APPLE)
   set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -undefined dynamic_lookup")
 endif()
 
+# The release's version comes in as a cache entry (-DCMSSW_VERSION=...), but
+# project(CMSSW) above has set a variable of the same name, the project's own
+# version, to empty, and that hides it.
+unset(CMSSW_VERSION)
 if(NOT DEFINED CMSSW_VERSION)
   set(CMSSW_VERSION "CMSSW_UNKNOWN")
 endif()
@@ -485,6 +489,11 @@ set(boost_system_INCLUDE_DIRECTORIES ${Boost_INCLUDE_DIRS})
 
 # nlohmann/json, header-only (20_1)
 find_path(json_INCLUDE_DIRECTORIES NAMES nlohmann/json.hpp)
+# conifer (header-only, passed in like xtd's: -Dconifer_INCLUDE_DIRECTORIES):
+# conifer.h includes nlohmann/json, as cmsdist's tool uses json
+if(conifer_INCLUDE_DIRECTORIES)
+  list(APPEND conifer_INCLUDE_DIRECTORIES ${json_INCLUDE_DIRECTORIES})
+endif()
 
 # The Fortran runtime, for packages with Fortran sources: this build
 # compiles none (the Fortran generator interfaces are pruned, gen/prepare).
@@ -558,14 +567,22 @@ else()
   set(_cms_micro_arch "armv8.0-a")
 endif()
 
+# The project macros as scram defines them for everything compiled in a
+# CMSSW area, as string literals: the release version recorded in the
+# process history is the stringified PROJECT_VERSION, quotes included.
+# CMSSW_GIT_HASH: the Phase-2 L1 trigger code tells a CMSSW build from its
+# standalone (HLS) emulation by it, down to the data members of the
+# L1TCalorimeterPhase2 GCT clusters. genreflex gets it too (below), so that
+# the dictionaries describe the same classes.
 add_compile_definitions(
   GNU_GCC
   _GNU_SOURCE
   TBB_SUPPRESS_DEPRECATED_MESSAGES
   TBB_PREVIEW_RESUMABLE_TASKS=1
   TBB_PREVIEW_TASK_GROUP_EXTENSIONS=1
-  PROJECT_NAME=CMSSW
-  PROJECT_VERSION=${CMSSW_VERSION}
+  PROJECT_NAME="CMSSW"
+  PROJECT_VERSION="${CMSSW_VERSION}"
+  CMSSW_GIT_HASH="${CMSSW_VERSION}"
   CMS_MICRO_ARCH="${_cms_micro_arch}"
 )
 
@@ -722,6 +739,7 @@ macro(MAKE_GENREFLEX_COMMAND MY_TARGET MY_SOURCE MY_HEADER MY_XML)
         --rootmap-lib=lib${MY_TARGET}.so
         --library lib${MY_TARGET}.so --multiDict
         -DCMS_DICT_IMPL -D_REENTRANT -DGNUSOURCE -D__STRICT_ANSI__ -DCMSSW_REFLEX_DICT
+        -DCMSSW_GIT_HASH
         -DALPAKA_DEFAULT_HOST_MEMORY_ALIGNMENT=128 -DALPAKA_DISABLE_VENDOR_RNG -DALPAKA_HAS_STD_ATOMIC_REF
         ${GENREFLEX_STDLIB_DEFINITIONS}
         ${INCLUDE_COMPILER_LIST}

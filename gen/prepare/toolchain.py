@@ -2,8 +2,7 @@
 written for.
 
 The nixpkgs boost, ROOT, protobuf and tinyxml2, gcc 11 for the 10_6 build
-(released with gcc 7/8), python 3 for 10_6's python 2 scripts, and the CMake
-build itself where it differs from scram (how PROJECT_VERSION is defined).
+(released with gcc 7/8), and python 3 for 10_6's python 2 scripts.
 """
 from common import *  # noqa: F401,F403
 
@@ -320,20 +319,6 @@ if os.path.exists(pb + "/src/ROOTFilePB.proto") and shutil.which("protoc"):
         with open(pb + "/src/ROOTFilePB.pb.cc", "w") as f:
             f.write(cc)
         shutil.copyfile(gen + ".h", pb + "/interface/ROOTFilePB.pb.h")
-
-# --- the release version as a string (20_1) --------------------------------
-# The legacy GMT online configuration producer compares the version stored
-# with a trigger key against PROJECT_VERSION, as a string literal: scram
-# defines it with quotes. The CMake build defines it bare, like
-# FWCore/Version, which stringifies it itself; do the same here.
-path = "cmssw/L1TriggerConfig/GMTConfigProducers/src/L1MuGMTParametersOnlineProducer.cc"
-if os.path.exists(path):
-    edit(path, lambda src: src.replace(
-        '#include "L1TriggerConfig/GMTConfigProducers/interface/L1MuGMTParametersOnlineProducer.h"\n',
-        '#include "L1TriggerConfig/GMTConfigProducers/interface/L1MuGMTParametersOnlineProducer.h"\n'
-        '#define L1MUGMT_STRINGIFY_(x) #x\n#define L1MUGMT_STRINGIFY(x) L1MUGMT_STRINGIFY_(x)\n'
-        '#define L1MUGMT_PROJECT_VERSION L1MUGMT_STRINGIFY(PROJECT_VERSION)\n', 1)
-        .replace(" PROJECT_VERSION", " L1MUGMT_PROJECT_VERSION"))
 
 # --- an ifstream from a boost::filesystem::path (20_1) ----------------------
 # Alignment/OfflineValidation's Trend opens a std::ifstream from a

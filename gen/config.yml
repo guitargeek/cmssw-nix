@@ -5,9 +5,16 @@
 # Extended to the scope of the 10_6 configuration: the full local and
 # high-level reconstruction chain, then the simulation, and the PAT and
 # NanoAOD layer with what it needs of DQM, L1 and HLT, and the raw data
-# packers and unpackers with the streamer format. Left out are the
-# producers that need inference externals we do not build (TensorFlow,
-# PyTorch, Triton) and the rest of the trigger subsystems.
+# packers and unpackers with the streamer format; then to every package the
+# build's externals allow (gen/rank_blockers.py lists any that would build
+# and are not here). Left out are the packages that need externals the flake
+# does not have, or Fortran, which the build does not compile: the event
+# display (ROOT's GUI and OpenGL), the Oracle online databases, the
+# generators besides Pythia 8 (Pythia 6, Hydjet, Herwig 7, Sherpa, and the
+# Fortran ones: AMPT, Hijing, EPOS and QGSJet, the beam halo), PyTorch,
+# remote storage (XRootD, davix, dcap), MPI, Hector, Millepede, FFTJet and the
+# profiler hooks of PerfTools; and the plugins listed under no_plugins, for
+# the same reason.
 bins:
   - FWCore/Framework
   - FWCore/PluginManager
@@ -32,11 +39,26 @@ subsystems:
           - CommonAlignmentProducer
           - MuonAlignment
           - MuonAlignmentAlgorithms
+          - APEEstimation
+          - Geners
+          - HIPAlignmentAlgorithm
+          - LaserAlignmentSimulation
+          - LaserDQM
+          - MTDAlignment
+          - SurveyAnalysis
+          - TwoBodyDecay
+    AnalysisAlgos:
+        whitelist:
+          - SiStripClusterInfoProducer
+          - TrackInfoProducer
     # the top-quark analysis objects, for TopQuarkAnalysis/TopTools (the PAT
     # jet-parton matching that the NanoAOD configuration imports)
     AnalysisDataFormats:
         whitelist:
           - TopObjects
+          - EWK
+          - SUSYBSMObjects
+          - TrackInfo
     CalibCalorimetry:
         no_plugins:
           - EcalTPGTools
@@ -52,6 +74,11 @@ subsystems:
           - CaloTPG
           - HcalTPGAlgos
           - HcalTPGEventSetup
+          - Configuration
+          - EBPhase2TPGTools
+          - EcalCorrectionModules
+          - EcalLaserSorting
+          - EcalTBCondTools
     CalibFormats:
         whitelist:
           - CaloObjects
@@ -65,12 +92,16 @@ subsystems:
           - CSCCalibration
           - DTDigiSync
           - DTCalibration
+          - Configuration
+          - RPCCalibration
     # the PPS (forward proton) alignment and optics conditions producers,
     # and the standard sequences' PPS simulation and reconstruction below
     CalibPPS:
         whitelist:
           - AlignmentGlobal
           - ESProducers
+          - AlignmentRelative
+          - TimingCalibration
     CalibTracker:
         whitelist:
           # SiStripCommon builds WITH its plugins here, as in the 10_6
@@ -87,9 +118,38 @@ subsystems:
           - SiStripQuality
           - SiStripAPVAnalysis
           - Configuration
+          - SiPhase2TrackerESProducers
+          - SiPixelConnectivity
+          - SiPixelErrorEstimation
+          - SiPixelGainCalibration
+          - SiPixelIsAliveCalibration
+          - SiPixelLorentzAngle
+          - SiPixelQuality
+          - SiPixelSCurveCalibration
+          - SiPixelTools
+          - SiStripChannelGain
+          - SiStripHitEfficiency
+          - SiStripHitResolution
+          - SiStripLorentzAngle
     Calibration:
         whitelist:
           - Tools
+          - EcalAlCaRecoProducers
+          - EcalCalibAlgos
+          - EcalTBTools
+          - HcalAlCaRecoProducers
+          - HcalCalibAlgos
+          - HcalConnectivity
+          - HcalIsolatedTrackReco
+          - Hotline
+          - IsolatedParticles
+          - LumiAlCaRecoProducers
+          - PPSAlCaRecoProducer
+          - TkAlCaRecoProducers
+    CaloOnlineTools:
+        whitelist:
+          - EcalTools
+          - HcalOnlineDb
     CommonTools:
         whitelist:
           - BaseParticlePropagator
@@ -201,6 +261,10 @@ subsystems:
           - RecoMuonPlugins
           - RunInfoPlugins
           - SiPhase2TrackerPlugins
+          - CondHDF5ESSource
+          - DBCommon
+          - Modules
+          - Utilities
     CondFormats:
         whitelist:
           - Alignment
@@ -244,6 +308,8 @@ subsystems:
           - DQMObjects
           - MLObjects
           - OptAlignObjects
+          - EcalCorrections
+          - HcalMapping
     CondTools:
         whitelist:
           - BTau
@@ -254,6 +320,20 @@ subsystems:
           - L1TriggerExt
           # the pixel template uploader, for the muon gun's FastSim job
           - SiPixel
+          - BeamSpot
+          - CTPPS
+          - DQM
+          - DeDx
+          - Geometry
+          - HLT
+          - IntegrationTest
+          - JetMET
+          - MLObjects
+          - O2OFramework
+          - RPC
+          - SiPhase2Tracker
+          - SiStrip
+          - Utilities
     Configuration:
         whitelist:
           - Eras
@@ -274,6 +354,11 @@ subsystems:
           - Generator
           - HLT
           - Skimming
+          - EcalTB
+          - GlobalRuns
+          - JetMET
+          - PyReleaseValidation
+          - SVSuite
     DataFormats:
         no_plugins: true
         whitelist:
@@ -405,12 +490,24 @@ subsystems:
           # the MTD digis' SoA, which the MTD local reconstruction converts to
           - FTLDigiSoA
           - L1TCalorimeterPhase2
+          - FTLRecHitSoA
+          - PortableTestObjects
+          - TICL
+          - TestObjects
+          - V0Candidate
     DetectorDescription:
         whitelist:
           - Core
           - DDCMS
           - Parser
           - RegressionTest
+          - OfflineDBLoader
+    Documentation:
+        whitelist:
+          - CodingRules
+          - DataFormats
+          - PhysicsTools
+          - ReferenceManualScripts
     # the strip APV-cycle tools DQMOffline/Trigger and Alignment use
     # SiStripTools; Skims for the RECO step's primary-vertex and
     # too-many-clusters filters
@@ -418,6 +515,12 @@ subsystems:
         whitelist:
           - SiStripTools
           - Skims
+          - HGCalNanoAOD
+          - HcalNanoAOD
+          - HcalTools
+          - L1TNanoAOD
+          - MuonTools
+          - Phase2L1TNanoAOD
     # The subsystem monitors and their clients, for every detector and the
     # L1 trigger. Out: the two that write to the online databases
     # (EcalMonitorDbModule: Oracle; SiStripCommissioningDbClients: the
@@ -523,6 +626,11 @@ subsystems:
           - FileIO
           - FwkIO
           - StreamerIO
+          - Demo
+          - Examples
+    EgammaAnalysis:
+        whitelist:
+          - ElectronTools
     # The raw data layer: the packers and unpackers of every subdetector
     # (what Configuration/StandardSequences' DigiToRaw and RawToDigi load),
     # the event builder, and Utilities' DAQ input sources.
@@ -627,6 +735,16 @@ subsystems:
           - SharedMemory
           - TestProcessor
           - Version
+          - Integration
+          - PythonFramework
+          - ROOTTests
+          - Skeletons
+          - TestModules
+    FWIO:
+        whitelist:
+          - RNTupleTempInput
+          - RNTupleTempOutput
+          - RNTupleTempTests
     FWStorage:
         whitelist:
           - Catalog
@@ -640,7 +758,10 @@ subsystems:
         # packaged, and ExternalDecayDriver creates them through plugin
         # factories, so a configuration that does not ask for external
         # decays never notices. Tauola's are built (pkgs/tauolapp.nix). Pythia's own EvtGen adapter is stubbed, and the
-        # fortran Madgraph/Alpgen matchers pruned (gen/prepare).
+        # fortran Madgraph/Alpgen matchers pruned (gen/prepare). Not the
+        # generators that are Fortran behind a C++ front end (AMPT, Hijing,
+        # the ReggeGribovPartonMC models, the beam halo): this build compiles
+        # no Fortran.
         no_plugins:
           - EvtGenInterface
           - PhotosInterface
@@ -656,6 +777,11 @@ subsystems:
           - Configuration
           - HiGenCommon
           - RivetInterface
+          - AlpgenInterface
+          - CosmicMuonGenerator
+          - GenExtensions
+          - GenFilters
+          - GenHDF5Interface
     Geometry:
         whitelist:
           - CMSCommonData
@@ -711,6 +837,18 @@ subsystems:
           - VeryForwardGeometryBuilder
           - VeryForwardRPTopology
           - VeryForwardGeometry
+          - EcalTestBeam
+          - FP420CommonData
+          - FP420SimData
+          - GeometryAligner
+          - HGCalMapping
+          - HGCalSimData
+          - HcalTestBeamData
+          - MTDSimData
+          - MTDTBCommonData
+          - TwentyFivePercentTrackerCommonData
+          - VeryForwardData
+          - VeryForwardProtonTransport
     GeometryReaders:
         whitelist:
           - XMLIdealGeometryESSource
@@ -718,6 +856,11 @@ subsystems:
     HeavyFlavorAnalysis:
         whitelist:
           - Onia2MuMu
+          - RecoDecay
+          - SpecificDecay
+    HeavyIonsAnalysis:
+        whitelist:
+          - Configuration
     HeterogeneousCore:
         # the plugins of the GPU frameworks need their toolkits; alpaka's
         # (the module type resolver, the serial backend's service and ES
@@ -748,6 +891,24 @@ subsystems:
           - ROCmServices
           - ROCmUtilities
           - SonicTriton
+          - AlpakaTest
+          - CUDATest
+          - CUDAUtilities
+          - TestModules
+    HeterogeneousTest:
+        whitelist:
+          - AlpakaDevice
+          - AlpakaKernel
+          - AlpakaOpaque
+          - AlpakaWrapper
+          - CUDADevice
+          - CUDAKernel
+          - CUDAOpaque
+          - CUDAWrapper
+          - ROCmDevice
+          - ROCmKernel
+          - ROCmOpaque
+          - ROCmWrapper
     # The High-Level Trigger: its filters and producers, the path
     # configurations, the FastTimerService. HLTcore (HLTConfigProvider and
     # the prescale providers) is also what the PAT trigger matching reads.
@@ -783,6 +944,9 @@ subsystems:
           - SMP
           - SUSYBSM
           - Tau
+    IgTools:
+        whitelist:
+          - IgProf
     IOMC:
         whitelist:
           # the particle guns that feed the simulation, and the beam-spot
@@ -790,6 +954,7 @@ subsystems:
           - EventVertexGenerators
           - ParticleGuns
           - RandomEngine
+          - Input
     IOPool:
         whitelist:
           - Common
@@ -797,6 +962,21 @@ subsystems:
           - Output
           - Provenance
           - Streamer
+          - SecondaryInput
+          - Tests
+    IORawData:
+        no_plugins:
+          - DTCommissioning
+        whitelist:
+          - CSCCommissioning
+          - CaloPatterns
+          - DTCommissioning
+          - HcalTBInputService
+          - SiPixelInputSources
+    JetMETAnalysis:
+        whitelist:
+          - Configuration
+          - METSkims
     JetMETCorrections:
         whitelist:
           - Algorithms
@@ -808,12 +988,17 @@ subsystems:
           - Objects
           - TauJet
           - Type1MET
+          - FFTJetModules
+          - FFTJetObjects
+          - InterpolationTables
+          - IsolatedParticles
+          - MCJet
     # the L1 menu utilities behind HLTcore (L1TGlobalUtil), and the L1
     # emulators: trigger primitives, track finders, calorimeter layers, the
     # global triggers, legacy and Stage-2, and the Phase-2 ones the standard
-    # sequences import. Not built: the Phase-2 particle-flow trigger and the
-    # track matching, and the calorimeter trigger plugins that use them (the
-    # conifer BDT external); the legacy CSC track finder is configuration
+    # sequences import. Not built: the Phase-2 particle-flow trigger, and
+    # the calorimeter trigger plugins that use it (it needs the L1METML and
+    # TOoLLiP hls4ml models); the legacy CSC track finder is configuration
     # only.
     L1Trigger:
         no_plugins:
@@ -868,6 +1053,12 @@ subsystems:
           - Phase2L1GMT
           - Phase2L1ParticleFlow
           - VertexFinder
+          - L1THGCalUtilities
+          - TrackFindingTMTT
+          - TrackFindingTracklet
+          - TrackTrigger
+          - TrackerDTC
+          - TrackerTFP
     # the emulators' configuration producers, and the scouting utilities the
     # L1 unpackers need
     L1TriggerConfig:
@@ -894,6 +1085,7 @@ subsystems:
         whitelist:
           - Utilities
           - NanoAOD
+          - OnlineProcessing
     MagneticField:
         whitelist:
           - Engine
@@ -915,6 +1107,18 @@ subsystems:
     MuonAnalysis:
         whitelist:
           - MuonAssociators
+          - MomentumScaleCalibration
+    OnlineDB:
+        no_plugins:
+          - SiStripO2O
+        whitelist:
+          - SiStripO2O
+    PerfTools:
+        no_plugins:
+          - VTune
+        whitelist:
+          - EdmEvent
+          - VTune
     PhysicsTools:
         whitelist:
           - FWLite
@@ -943,6 +1147,17 @@ subsystems:
           - TensorFlow
           - TruthInfo
           - JetCharge
+          - BPHNano
+          - CandAlgos
+          - CondLiteIO
+          - Configuration
+          - Heppy
+          - HeppyCore
+          - JetExamples
+          - NanoAODTools
+          - ONNXRuntimeAlpaka
+          - ONNXRuntimeAlpakaTest
+          - PatExamples
     RecoBTag:
         whitelist:
           - BTagTools
@@ -958,6 +1173,8 @@ subsystems:
           - SoftLepton
           - TrackProbability
           - XMLCalibration
+          - PerformanceDB
+          - Skimming
     RecoBTau:
         whitelist:
           - JetTagComputer
@@ -999,6 +1216,8 @@ subsystems:
           - HiCentralityAlgos
           - HiEgammaAlgos
           - HiEvtPlaneAlgos
+          - Configuration
+          - HiMuonAlgos
     RecoJets:
         whitelist:
           - Configuration
@@ -1007,6 +1226,7 @@ subsystems:
           - JetAssociationProducers
           - JetPlusTracks
           - JetProducers
+          - JetAnalyzers
     RecoLocalCalo:
         no_plugins:
           - HGCalRecAlgos
@@ -1022,6 +1242,7 @@ subsystems:
           - Castor
           - CastorReco
           - Configuration
+          - HcalLaserReco
     # the MTD (phase-2 timing layer) clusters, for Validation/MtdValidation
     RecoLocalFastTime:
         whitelist:
@@ -1031,6 +1252,8 @@ subsystems:
           - FTLCommonAlgos
           - FTLRecProducers
     RecoLocalMuon:
+        no_plugins:
+          - GEMCSCSegment
         whitelist:
           - CSCRecHitD
           - CSCSegment
@@ -1040,6 +1263,9 @@ subsystems:
           - GEMSegment
           - RPCRecHit
           - Configuration
+          - CSCEfficiency
+          - CSCValidation
+          - GEMCSCSegment
     RecoLocalTracker:
         whitelist:
           - ClusterParameterEstimator
@@ -1060,6 +1286,7 @@ subsystems:
         whitelist:
           - TCPReceiver
           - LumiProducer
+          - LumiDB
     RecoMET:
         whitelist:
           - METAlgorithms
@@ -1067,6 +1294,12 @@ subsystems:
           - METPUSubtraction
           - METProducers
           - Configuration
+    RecoML:
+        no_plugins:
+          - AnomalyDetection
+        whitelist:
+          - AnomalyDetection
+          - Topology
     RecoMTD:
         whitelist:
           - DetLayers
@@ -1103,6 +1336,7 @@ subsystems:
           - TransientTrackingRecHit
           - Configuration
           - CosmicMuonProducer
+          - MuonRechitClusterProducer
     RecoParticleFlow:
         whitelist:
           - PFClusterTools
@@ -1113,17 +1347,32 @@ subsystems:
           - PFClusterProducer
           - PFRecHitProducer
           - PFSimProducer
+          - PFBlockProducer
     # the forward proton reconstruction of the standard sequences
     RecoPPS:
         whitelist:
           - Configuration
           - Local
           - ProtonReconstruction
+    RecoRomanPot:
+        whitelist:
+          - Configuration
     RecoTauTag:
         whitelist:
           - Configuration
           - RecoTau
           - HLTProducers
+    RecoTBCalo:
+        whitelist:
+          - EcalSimpleTBAnalysis
+          - EcalTBAnalysisCoreTools
+          - EcalTBHodoscopeReconstructor
+          - EcalTBRecProducers
+          - EcalTBTDCReconstructor
+          - HcalPlotter
+          - HcalTBObjectUnpacker
+          - HcalTBTools
+          - ZDCTBAnalysis
     # HGCAL's TICL reconstruction (its ONNX inference included), for the
     # TICL and HGCAL validation; the layer clustering's plugins need the CLUE
     # external
@@ -1175,6 +1424,9 @@ subsystems:
           - MkFit
           - MkFitCMS
           - MkFitCore
+          - DebugTools
+          - NuclearSeedGenerator
+          - SingleTrackPattern
     RecoVertex:
         whitelist:
           - AdaptiveVertexFinder
@@ -1229,6 +1481,10 @@ subsystems:
           - HGCalAssociatorProducers
           - HcalZeroSuppressionProducers
           - TICLSimProducers
+          - EcalElectronicsEmulation
+          - EcalTestBeam
+          - EcalZeroSuppressionAlgos
+          - HcalTestBeam
     SimDataFormats:
         whitelist:
           - Associations
@@ -1254,6 +1510,9 @@ subsystems:
           - GEMDigiSimLink
           - ValidationFormats
           - TruthInfo
+          - EcalTestBeam
+          - HcalTestBeam
+          - HiGenData
     # the MTD simulation helpers, for Validation/MtdValidation
     SimFastTiming:
         whitelist:
@@ -1279,6 +1538,12 @@ subsystems:
           # this package nor the equivalent.
           - PPS
           - Tracker
+          - CherenkovAnalysis
+          - EcalTestBeam
+          - FP420
+          - HGCalTestBeam
+          - HcalTestBeam
+          - ShowerLibraryProducer
     # The simulation core: OscarMTProducer and the run managers (Application),
     # the DDD -> G4 geometry translation (Geometry), the CMS physics lists,
     # the HepMC -> G4 primary conversion (Generators) and the field
@@ -1301,6 +1566,16 @@ subsystems:
           - SensitiveDetector
           - Watcher
           - Configuration
+          - CheckSecondary
+          - CountProcesses
+          - DD4hepGeometry
+          - GFlash
+          - HelpfulWatchers
+          - KillSecondaries
+          - PrintGeomInfo
+          - PrintTrackNumber
+          - SaveSimTrackAction
+          - TrackingVerbose
     SimGeneral:
         whitelist:
           # parameterised shower description, used by the calorimeter
@@ -1316,6 +1591,10 @@ subsystems:
           - PreMixingModule
           - TrackingAnalysis
           - Configuration
+          - CaloAnalysis
+          - DataMixingModule
+          - Debugging
+          - TruthGraphAssociatorProducers
     SimMuon:
         whitelist:
           - CSCDigitizer
@@ -1334,6 +1613,10 @@ subsystems:
           # LHCTransport, the PPS proton transport every GEN-SIM schedules
           - PPSSimTrackProducer
           - RPDigiProducer
+          - DirectSimProducer
+    SimRomanPot:
+        whitelist:
+          - Configuration
     SimTracker:
         whitelist:
           - Common
@@ -1352,11 +1635,18 @@ subsystems:
           - TrackHistory
           - VertexAssociation
           - Configuration
+          - TrackTriggerAssociation
+          - TrackerFilters
+          - TrackerMaterialAnalysis
     # the proton transport to the PPS stations (configuration only: Hector)
     SimTransport:
         whitelist:
           - PPSProtonTransport
           - TotemRPProtonTransportParametrization
+    SLHCUpgradeSimulations:
+        whitelist:
+          - Configuration
+          - Geometry
     TauAnalysis:
         # Python only, and not because anything here embeds taus. The
         # release's own local-reco cfis - ecalRecHit, cscRecHitD, cscSegments,
@@ -1379,10 +1669,18 @@ subsystems:
     TopQuarkAnalysis:
         whitelist:
           - TopTools
+          - Configuration
+          - TopEventProducers
+          - TopEventSelection
+          - TopJetCombination
+          - TopKinFitter
+          - TopObjectResolutions
+          - TopSkimming
     TrackPropagation:
         whitelist:
           - RungeKutta
           - SteppingHelixPropagator
+          - Geant4e
     TrackingTools:
         whitelist:
           - AnalyticalJacobians
@@ -1414,14 +1712,14 @@ subsystems:
           - General
           - OpenSSL
           - Xerces
+          - RelMon
+          - ReleaseScripts
+          - Testing
 
     # The validation suites: the simulation-aware histograms (efficiencies,
     # fake rates, resolutions against the simulated truth) every release is
-    # checked with. All of them but the Phase-2 tracker validation's
-    # plugins, which use the track-trigger associations (conifer).
+    # checked with.
     Validation:
-        no_plugins:
-          - SiTrackerPhase2V
         whitelist:
           - CSCRecHits
           - CTPPS
@@ -1485,3 +1783,4 @@ subsystems:
           - TrackerRecHits
           - TrackingMCTruth
           - SiTrackerPhase2V
+          - TruthInfo

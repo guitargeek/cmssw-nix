@@ -33,6 +33,13 @@
       flake = false;
     };
 
+    # header-only BDT inference (the L1 track quality of
+    # L1Trigger/TrackerTFP): the version cmsdist's conifer.spec builds
+    conifer-src = {
+      url = "github:thesps/conifer/v1.7";
+      flake = false;
+    };
+
     cms-md5-src = {
       url = "github:cms-externals/md5?ref=cms/1.0.0";
       flake = false;
@@ -189,7 +196,7 @@
     };
   };
 
-  outputs = { self, nixpkgs, nixpkgs-2205, cmssw-src, cmssw-10_6-src, alpaka-src, xtd-src, cms-md5-src, cms-md5-2-src, classlib-src, utm-src, hls4ml-emulator-extras-src, cicada-src, axol1tl-src, emtf-nn-src, coral-src, ecal-deadchannel-data, ecal-trivialcond-data, magfield-data, magfield-data-10_6, l1tmuon-data, l1tglobal-data, fastsim-rechit-data, sipixel-templates-data, recomuon-seeding-data, heppdt-src, pythia8-src, lwtnn-src, dd4hep-src, hls-src, frontier-src, geant4-10_4-src, g4hepem-src, ... }@inputs:
+  outputs = { self, nixpkgs, nixpkgs-2205, cmssw-src, cmssw-10_6-src, alpaka-src, xtd-src, conifer-src, cms-md5-src, cms-md5-2-src, classlib-src, utm-src, hls4ml-emulator-extras-src, cicada-src, axol1tl-src, emtf-nn-src, coral-src, ecal-deadchannel-data, ecal-trivialcond-data, magfield-data, magfield-data-10_6, l1tmuon-data, l1tglobal-data, fastsim-rechit-data, sipixel-templates-data, recomuon-seeding-data, heppdt-src, pythia8-src, lwtnn-src, dd4hep-src, hls-src, frontier-src, geant4-10_4-src, g4hepem-src, ... }@inputs:
     let
       systems = [ "x86_64-linux" "aarch64-darwin" ];
 
@@ -561,7 +568,7 @@
             src = cmssw-src;
             # named like an integration build, after the commit's time
             version = "CMSSW_20_1_X_2026-12-05-1002";
-            inherit alpaka-src xtd-src cms-md5 root;
+            inherit alpaka-src xtd-src conifer-src cms-md5 root;
             tbb = pkgs.onetbb;
             pybind11 = pkgs.python3Packages.pybind11;
             # FWCore/ParameterSet parses doubles with std::from_chars, whose
