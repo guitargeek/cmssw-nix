@@ -32,6 +32,29 @@ lepton isolation column, which 20_1 computes from miniAOD's packed gen
 particles; a job that starts from the generator has none, so the column is
 dropped, as the shipped `customizeNanoGEN` does.
 
+## The LHAPDF tune in a helper process (20_1)
+
+`python/zmumu_lhapdf_extgen_cfg.py` generates the same Z → μμ events the
+way CMS fragments do today, and checks them with the same
+`GenZmumuChecker` (≥ 75% at the peak):
+
+* the tune is a standard one, CUETP8M1, from the shipped
+  `Pythia8CommonSettings` and `Pythia8CUEP8M1Settings` blocks. Its PDF,
+  NNPDF2.3 QCD+QED LO, comes from LHAPDF (`Tune:preferLHAPDF = 2`), which
+  Pythia reaches through a plugin it loads at run time,
+  `libpythia8lhapdf6.so`;
+* the generator runs in a helper process: `ExternalGeneratorFilter` starts
+  `cmsExternalGenerator` and trades events with it over shared memory.
+
+Neither is exercised by `nanogen_cfg.py`, which runs Pythia in the job
+with its internal PDF. The job is there because the plugin once failed to
+load on Linux: every job with such a tune, most CMS fragments, stopped at
+Pythia's initialisation ("PDF initialization failed"), while
+`nanogen_cfg.py` kept passing. When the helper fails, the job waits for
+it for five minutes (the fragments' `_external_process_waitTime_`) before
+it fails. 10_6 has no `ExternalGeneratorFilter`, so this job is 20_1
+only.
+
 ## Building and running
 
 From this directory, inside `nix develop .#cmssw_10_6_30` (10_6) or
@@ -46,6 +69,7 @@ edmPluginRefresh $PWD/build
 
 cmsRun python/nanogen_cfg.py
 python3 python/nanogen_cfg_check.py
+cmsRun python/zmumu_lhapdf_extgen_cfg.py   # 20_1
 ```
 
 Expected output (the exact fractions vary with the seed and the Pythia
@@ -58,4 +82,4 @@ nanogen.root: 200 events, 173 with a dimuon mass at the Z (86%)
 nanoAOD readback OK
 ```
 
-On 20_1: 169 of 200 (84%).
+On 20_1: 169 of 200 (84%); the LHAPDF job: 174 of 200.

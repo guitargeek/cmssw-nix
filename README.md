@@ -38,7 +38,7 @@ particle through every stage of the experiment's offline software:
 
 | stage | validates |
 |---|---|
-| event generation ([NanoGen](examples/NanoGen)) | Pythia 8 Z → μμ → gen-level NanoAOD; Z peak recovered by plain ROOT |
+| event generation ([NanoGen](examples/NanoGen)) | Pythia 8 Z → μμ → gen-level NanoAOD; Z peak recovered by plain ROOT. On 20_1 also as CMS fragments generate today: a tune whose PDF comes from LHAPDF, Pythia in a helper process (`ExternalGeneratorFilter`) |
 | simulation ([MuonGunSim](examples/MuonGunSim)) | Geant4 transports muons through the full 2018 CMS geometry in the volume-based field; SimHits in pixel barrel, TIB, TOB, all four DT stations |
 | digitisation | SimHits → pixel + strip + DT + calorimeter raw readout, with its simulated conditions read from a local sqlite tag |
 | local reco | rec hits land 21 µm from the simulated crossings (strip pitch /√12, i.e. at resolution) |
