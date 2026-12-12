@@ -136,6 +136,7 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   set(openmp_LIBRARIES gomp)
 endif()
 # xtd (header-only, passed in like alpaka's): -Dxtd_INCLUDE_DIRECTORIES
+# CLUEstering (header-only, on alpaka; likewise): -Dcluestering_INCLUDE_DIRECTORIES
 # bzip2 (scram tool bz2lib): the Geners archives of the JetMET correction
 # tables
 if(CMSSW_WITH_BZ2LIB)
@@ -622,6 +623,13 @@ set(python3_LIBRARIES Python3::Python)
 set(python3_INCLUDE_DIRECTORIES ${Python3_INCLUDE_DIRS})
 set(py3-pybind11_LIBRARIES pybind11::headers Python3::Python)
 set(py3-pybind11_INCLUDE_DIRECTORIES ${pybind11_INCLUDE_DIRS} ${Python3_INCLUDE_DIRS})
+# Boost.Python, where the build has the library (-Dboost_python_LIBRARY, of
+# the boost found above built with this python): CondCore/CondDB's wrapper
+# module
+if(boost_python_LIBRARY)
+  set(boost_python_LIBRARIES ${boost_python_LIBRARY} Python3::Python)
+  set(boost_python_INCLUDE_DIRECTORIES ${Boost_INCLUDE_DIRS} ${Python3_INCLUDE_DIRS})
+endif()
 # The 10_6-era tool names ("python" was python2 back then; we build the
 # python3 variant of the release, which existed as cmsRunPython3).
 set(python_LIBRARIES Python3::Python)

@@ -29,6 +29,13 @@
 , xtd-src ? null
 # the header-only conifer BDT inference (20_1-era)
 , conifer-src ? null
+# the header-only CLUEstering alpaka clustering (20_1-era)
+, cluestering-src ? null
+# Boost.Python: a boost of the release's version built with python
+# (nixpkgs' python3Packages.boost), of which only libboost_python is linked,
+# by the scram tool boost_python - the module getPayloadData.py starts the
+# plugin manager with (20_1-era). Not a build input: its headers are boost's.
+, boost-python ? null
 # The optional externals, by the name in optionalExternals below: whatever
 # a release passes here goes into buildInputs and switches on its tool block
 # in gen/CMakeLists.txt (CMSSW_WITH_<flag>). Only what is passed is used:
@@ -62,6 +69,8 @@
 
 let
   pythonEnv = python3.withPackages (ps: [ ps.pyyaml ] ++ extraPythonPackages ps);
+  # as in libboost_python314
+  pythonTag = lib.versions.major python3.version + lib.versions.minor python3.version;
 
   # The optional externals, in the order they go into buildInputs: the name
   # in `externals`, the CMSSW_WITH_<flag> switch of its tool block in
@@ -176,6 +185,7 @@ let
     + lib.concatMapStrings (n: lib.optionalString (externals ? ${n}) " --with-${n}")
         [ "dcap" "hector" "mpi" "valgrind" "pythia6" "pyquen" "hydjet2" ]
     + lib.optionalString (fortran != null) " --with-fortran"
+    + lib.optionalString (boost-python != null) " --with-boost-python"
     # the C library: PerfTools' allocation monitors replace glibc's malloc
     + lib.optionalString stdenv.hostPlatform.isGnu " --with-glibc";
   tensorflow-cc = external "tensorflow-cc";
@@ -282,6 +292,10 @@ stdenv.mkDerivation {
       ${lib.optionalString (xtd-src != null) "-Dxtd_INCLUDE_DIRECTORIES=${xtd-src}/include"} \
       ${lib.optionalString (conifer-src != null)
         "-Dconifer_INCLUDE_DIRECTORIES=${conifer-src}/conifer/backends/cpp/include"} \
+      ${lib.optionalString (cluestering-src != null)
+        "-Dcluestering_INCLUDE_DIRECTORIES=${cluestering-src}/include"} \
+      ${lib.optionalString (boost-python != null)
+        "-Dboost_python_LIBRARY=${lib.getLib boost-python}/lib/libboost_python${pythonTag}${stdenv.hostPlatform.extensions.sharedLibrary}"} \
       ${lib.concatMapStrings (e: "-DCMSSW_WITH_${e.flag}=ON ") (lib.filter (e: e.flag != null) presentExternals)} \
       ${lib.optionalString (fortran != null)
         "-DCMSSW_WITH_FORTRAN=ON -DCMAKE_Fortran_COMPILER=${fortran}/bin/gfortran"} \

@@ -68,6 +68,25 @@
         "type": "github"
       }
     },
+    "cluestering-src": {
+      "flake": false,
+      "locked": {
+        "host": "gitlab.cern.ch",
+        "lastModified": 1796721687,
+        "narHash": "sha256-AmYpAavTzvu3fC08pqOCeLcu7HrnrDTa3Z6m78CgzUA=",
+        "owner": "kalos",
+        "repo": "CLUEstering",
+        "rev": "aebfb526ce00b5dbf678c4df02b3c4ef82f1c0cd",
+        "type": "gitlab"
+      },
+      "original": {
+        "host": "gitlab.cern.ch",
+        "owner": "kalos",
+        "repo": "CLUEstering",
+        "rev": "aebfb526ce00b5dbf678c4df02b3c4ef82f1c0cd",
+        "type": "gitlab"
+      }
+    },
     "cms-md5-2-src": {
       "flake": false,
       "locked": {
@@ -523,6 +542,7 @@
         "axol1tl-src": "axol1tl-src",
         "cicada-src": "cicada-src",
         "classlib-src": "classlib-src",
+        "cluestering-src": "cluestering-src",
         "cms-md5-2-src": "cms-md5-2-src",
         "cms-md5-src": "cms-md5-src",
         "cmssw-10_6-src": "cmssw-10_6-src",

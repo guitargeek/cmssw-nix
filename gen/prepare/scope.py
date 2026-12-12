@@ -69,43 +69,59 @@ def drop_default_services(src):
 
 edit(path, drop_default_services)
 
-# --- CondCore without boost_python (all versions) ----------------------------
-# The python wrapper module and the payload-inspector plugins need
-# boost_python (and for the inspectors, CondCore/Utilities); both are out of
-# scope - drop them, keeping the authentication-service plugins.
-path = "cmssw/CondCore/CondDB/plugins/BuildFile.xml"
-if os.path.exists(path):
-    edit(path, lambda xml: re.sub(
-        r'<library\s+file="CondDBPy[^"]*"[^>]*>.*?</library>\n', "", xml, flags=re.DOTALL))
-
-for inspector in ["cmssw/CondCore/BeamSpotPlugins/plugins/BuildFile.xml"]:
-    if os.path.exists(inspector):
-        os.remove(inspector)
-
+# --- CondCore's payload inspectors (all versions) ----------------------------
 # The CondCore/<Sub>Plugins packages are not all payload inspectors:
-# plugins/plugin.cc is the REGISTER_PLUGIN list that gives PoolDBESSource
-# its record proxies for that subsystem's payloads. Without it, reading any
-# such record out of a conditions database fails with
+# plugin.cc (in src/, or plugins/ for the tracker's and the geometry's) is
+# the REGISTER_PLUGIN list that gives PoolDBESSource its record proxies for
+# that subsystem's payloads. Without it, reading any such record out of a
+# conditions database fails with
 #   Unable to find plugin 'SiStripLorentzAngleSimRcd@NewProxy'
 # which is what the strip digitiser needs (examples/MuonGunDigi), and the
 # same for the pixel payloads in 20_1 (examples/TrackerLocalReco).
 #
-# So keep that one library and drop the inspectors beside it. They are the
-# web display tool and they need python headers - boost_python in the 10_6
-# era, pybind11 in 20_1, neither of which this build provides. Dropping
-# them also removes the only reason to want CommonTools/TrackerMap and
-# CalibTracker/StandaloneTrackerTopology.
-for _sub in ("SiStripPlugins", "SiPixelPlugins"):
-    path = "cmssw/CondCore/%s/plugins/BuildFile.xml" % _sub
-    if not os.path.exists(path):
-        continue
+# The inspectors beside it are the python modules getPayloadData.py plots a
+# payload with (the conditions browser). In 20_1 they bind with pybind11 and
+# are built; what still wants Boost.Python is the module the script starts
+# the plugin manager with (CondCore/CondDB's CondDBPyWrappers.cc; three of
+# the inspector BuildFiles name the tool too, out of habit), which a build
+# with --with-boost-python has.
+if with_external("boost-python"):
+    # One module is out of reach: EcalPyUtils converts payloads with the XML
+    # translators of CondTools/Ecal, which is on Oracle (OnlineDB/EcalCondDB).
+    path = "cmssw/CondCore/EcalPlugins/plugins/BuildFile.xml"
     edit(path, lambda xml: re.sub(
-        r'<library\s+file="[^"]*_PayloadInspector\.cc"[^>]*>.*?</library>\n?',
-        "", xml, flags=re.DOTALL))
-    d = os.path.dirname(path)
-    for f in os.listdir(d):
-        if f.endswith("_PayloadInspector.cc"):
-            os.remove(os.path.join(d, f))
+        r'<library\s+file="EcalPyUtils\.cc"[^>]*>.*?</library>\n', "", xml, flags=re.DOTALL))
+    os.remove("cmssw/CondCore/EcalPlugins/plugins/EcalPyUtils.cc")
+
+    # The script looks for the inspectors in lib/$SCRAM_ARCH of the release;
+    # this one has no architecture directory (and no SCRAM_ARCH).
+    edit("cmssw/CondCore/Utilities/scripts/getPayloadData.py", lambda src: src.replace(
+        "path = os.path.join(r, 'lib', architecture)",
+        "path = os.path.join(r, 'lib', architecture or '')"))
+else:
+    # In the 10_6 era the inspectors are Boost.Python modules themselves:
+    # drop them and the wrapper module, keeping the authentication-service
+    # plugins and the proxies.
+    path = "cmssw/CondCore/CondDB/plugins/BuildFile.xml"
+    if os.path.exists(path):
+        edit(path, lambda xml: re.sub(
+            r'<library\s+file="CondDBPy[^"]*"[^>]*>.*?</library>\n', "", xml, flags=re.DOTALL))
+
+    for inspector in ["cmssw/CondCore/BeamSpotPlugins/plugins/BuildFile.xml"]:
+        if os.path.exists(inspector):
+            os.remove(inspector)
+
+    for _sub in ("SiStripPlugins", "SiPixelPlugins"):
+        path = "cmssw/CondCore/%s/plugins/BuildFile.xml" % _sub
+        if not os.path.exists(path):
+            continue
+        edit(path, lambda xml: re.sub(
+            r'<library\s+file="[^"]*_PayloadInspector\.cc"[^>]*>.*?</library>\n?',
+            "", xml, flags=re.DOTALL))
+        d = os.path.dirname(path)
+        for f in os.listdir(d):
+            if f.endswith("_PayloadInspector.cc"):
+                os.remove(os.path.join(d, f))
 
 # --- tracker local reco without DQM / dd4hep (all versions) ------------------
 # CalibTracker/SiStripESProducers declares DQMServices/Core (+classlib) in its
@@ -537,6 +553,14 @@ for root, dirs, files in os.walk("cmssw"):
     xml = xml.replace("</library>", '  <flags   EDM_PLUGIN="1"/>\n</library>')
     with open(path, "w", encoding="latin-1") as f:
         f.write(xml)
+
+# scram looks a tool up without regard to case; gen/CMakeLists.txt names its
+# tools as cmsdist does. RecoLocalMuon/GEMCSCSegment's plugins ask for "Root"
+# (20_1).
+path = "cmssw/RecoLocalMuon/GEMCSCSegment/plugins/BuildFile.xml"
+if os.path.exists(path):
+    edit(path, required=release_cycle >= (11, 0), editor=lambda xml: xml.replace(
+        '<use name="Root"/>', '<use name="root"/>'))
 
 # --- 10_6: dictionaries and dependencies beyond the scope ----------------
 if release_cycle < (11, 0):

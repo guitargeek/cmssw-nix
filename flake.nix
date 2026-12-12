@@ -35,6 +35,14 @@
       flake = false;
     };
 
+    # header-only alpaka clustering (the CLUE algorithm of HGCAL's layer
+    # clusters, RecoTICL/LayerClustering): the commit cmsdist's
+    # CLUEstering.spec builds, 2.14.3 and after
+    cluestering-src = {
+      url = "gitlab:kalos/CLUEstering/aebfb526ce00b5dbf678c4df02b3c4ef82f1c0cd?host=gitlab.cern.ch";
+      flake = false;
+    };
+
     # header-only BDT inference (the L1 track quality of
     # L1Trigger/TrackerTFP): the version cmsdist's conifer.spec builds
     conifer-src = {
@@ -204,7 +212,7 @@
     };
   };
 
-  outputs = { self, nixpkgs, nixpkgs-2205, cmssw-src, cmssw-10_6-src, alpaka-src, xtd-src, conifer-src, cms-md5-src, cms-md5-2-src, classlib-src, utm-src, hls4ml-emulator-extras-src, cicada-src, axol1tl-src, emtf-nn-src, coral-src, ecal-deadchannel-data, ecal-trivialcond-data, magfield-data, magfield-data-10_6, l1tmuon-data, l1tglobal-data, fastsim-rechit-data, sipixel-templates-data, recomuon-seeding-data, heppdt-src, hector-src, pythia8-src, lwtnn-src, dd4hep-src, hls-src, frontier-src, geant4-10_4-src, g4hepem-src, ... }@inputs:
+  outputs = { self, nixpkgs, nixpkgs-2205, cmssw-src, cmssw-10_6-src, alpaka-src, xtd-src, cluestering-src, conifer-src, cms-md5-src, cms-md5-2-src, classlib-src, utm-src, hls4ml-emulator-extras-src, cicada-src, axol1tl-src, emtf-nn-src, coral-src, ecal-deadchannel-data, ecal-trivialcond-data, magfield-data, magfield-data-10_6, l1tmuon-data, l1tglobal-data, fastsim-rechit-data, sipixel-templates-data, recomuon-seeding-data, heppdt-src, hector-src, pythia8-src, lwtnn-src, dd4hep-src, hls-src, frontier-src, geant4-10_4-src, g4hepem-src, ... }@inputs:
     let
       systems = [ "x86_64-linux" "aarch64-darwin" ];
 
@@ -599,9 +607,11 @@
             src = cmssw-src;
             # the integration build this commit is
             version = "CMSSW_20_1_X_2026-12-11-2300";
-            inherit alpaka-src xtd-src conifer-src cms-md5 root;
+            inherit alpaka-src xtd-src cluestering-src conifer-src cms-md5 root;
             tbb = pkgs.onetbb;
             pybind11 = pkgs.python3Packages.pybind11;
+            # the same boost with Boost.Python, for that one library
+            boost-python = pkgs.python3Packages.boost;
             # FWCore/ParameterSet parses doubles with std::from_chars, whose
             # floating-point overloads the system libc++ only has as of
             # macOS 26 - the SDK marks them unavailable below that.

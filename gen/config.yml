@@ -8,10 +8,13 @@
 # packers and unpackers with the streamer format; then to every package the
 # build's externals allow (gen/rank_blockers.py lists any that would build
 # and are not here). Left out are the packages that need externals the flake
-# does not have: the event display (ROOT's GUI and OpenGL), the Oracle
-# online databases, the generators HYDJET 1, Herwig 7, Sherpa and CepGen,
-# PyTorch, TensorFlow's AOT runtime, Millepede, and the static analyzer;
-# and the plugins listed under no_plugins, for the same reason.
+# does not have: the event display (ROOT's GUI and OpenGL) and ECAL's
+# correlated-noise analysis (ROOT's GUI), the online databases (Oracle, and
+# the tracker's online configuration database), the generators HYDJET 1,
+# Herwig 7, Sherpa and CepGen, PyTorch, TensorFlow's AOT runtime, Millepede,
+# the simulation linked into one library against a static Geant4
+# (BigProducts/Simulation), and the static analyzer; and the plugins listed
+# under no_plugins, for the same reason.
 bins:
   - FWCore/Framework
   - FWCore/PluginManager
@@ -169,40 +172,9 @@ subsystems:
           - TrackerMap
           - TriggerUtils
     CondCore:
-        # the payload inspectors in plugins/ (CondCore/Utilities) are a
-        # conditions browsing tool, not needed to read the conditions
-        # (GeometryPlugins has its proxies there, and no inspectors)
-        no_plugins:
-          - AlignmentPlugins
-          - BTauPlugins
-          - BaseKeyedPlugins
-          - BasicCondPlugins
-          - CSCPlugins
-          - CTPPSPlugins
-          - CalibPlugins
-          - CastorPlugins
-          - DQMPlugins
-          - DTPlugins
-          - ESPlugins
-          - EcalPlugins
-          - EgammaPlugins
-          - GBRForestPlugins
-          - GEMPlugins
-          - HIPlugins
-          - HLTPlugins
-          - HcalPlugins
-          - JetMETPlugins
-          - L1TPlugins
-          - LuminosityPlugins
-          - MLObjectsPlugins
-          - MTDPlugins
-          - OptAlignPlugins
-          - PCLConfigPlugins
-          - PhysicsToolsPlugins
-          - RPCPlugins
-          - RecoMuonPlugins
-          - RunInfoPlugins
-          - SiPhase2TrackerPlugins
+        # (the <Sub>Plugins packages are the record proxies of a subsystem's
+        # payloads and, in plugins/, its payload inspectors: the python
+        # modules CondCore/Utilities' getPayloadData.py plots a payload with)
         whitelist:
           - BeamSpotPlugins
           - CondDB
@@ -358,8 +330,9 @@ subsystems:
           - JetMET
           - PyReleaseValidation
           - SVSuite
+    # (the plugins are the serialisations the MPI modules send products
+    # with, HeterogeneousCore/TrivialSerialisation's)
     DataFormats:
-        no_plugins: true
         whitelist:
           - Alignment
           - AlpakaCommon
@@ -875,7 +848,6 @@ subsystems:
         # modules) are built
         no_plugins:
           - SonicCore
-          - TrivialSerialisation
           - CUDACore
           - Common
           - ROCmCore
@@ -973,8 +945,6 @@ subsystems:
           - SecondaryInput
           - Tests
     IORawData:
-        no_plugins:
-          - DTCommissioning
         whitelist:
           - CSCCommissioning
           - CaloPatterns
@@ -1246,8 +1216,6 @@ subsystems:
           - FFTJetAlgorithms
           - FFTJetProducers
     RecoLocalCalo:
-        no_plugins:
-          - HGCalRecAlgos
         whitelist:
           - CaloTowersCreator
           - EcalDeadChannelRecoveryAlgos
@@ -1270,8 +1238,6 @@ subsystems:
           - FTLCommonAlgos
           - FTLRecProducers
     RecoLocalMuon:
-        no_plugins:
-          - GEMCSCSegment
         whitelist:
           - CSCRecHitD
           - CSCSegment
@@ -1392,11 +1358,9 @@ subsystems:
           - HcalTBTools
           - ZDCTBAnalysis
     # HGCAL's TICL reconstruction (its ONNX inference included), for the
-    # TICL and HGCAL validation; the layer clustering's plugins need the CLUE
-    # external
+    # TICL and HGCAL validation; the layer clustering's alpaka plugins run
+    # CLUE from the CLUEstering headers (a flake input)
     RecoTICL:
-        no_plugins:
-          - LayerClustering
         whitelist:
           - Common
           - Inference
@@ -1665,16 +1629,15 @@ subsystems:
           - Configuration
           - Geometry
     TauAnalysis:
-        # Python only, and not because anything here embeds taus. The
+        # Not because anything here embeds taus, to begin with. The
         # release's own local-reco cfis - ecalRecHit, cscRecHitD, cscSegments,
         # rpcRecHits, dt1DRecHits_LinearDriftFromDB - all end with an
         # unconditional module-level
         #     from TauAnalysis.MCEmbeddingTools.Cleaning_RECO_cff import ...
         # for a process modifier nothing turns on, so none of them can be
         # imported at all unless this package's python is installed. The
-        # package has no src/, and its plugins need the PAT layer, so only the
-        # python and headers go in.
-        no_plugins: true
+        # package has no src/; its plugins (the cleaners and mergers of the
+        # embedding) are built.
         whitelist:
           - MCEmbeddingTools
     # the ECAL test-beam objects, for EventFilter/EcalTBRawToDigi, and the
