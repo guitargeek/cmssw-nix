@@ -751,6 +751,35 @@ if(APPLE)
 endif()
 list(TRANSFORM CMSSW_STDLIB_DEFINITIONS PREPEND "-D" OUTPUT_VARIABLE GENREFLEX_STDLIB_DEFINITIONS)
 
+# The memory bounds the build before the cores do, on a machine with many
+# of them: half the compilations take under 0.5 GB (gcc 16), some take ten
+# times that and more, and those of a kind come up together. Two limits
+# follow from the memory available at configure time, half of it each.
+#
+# The heavy compilations share a Ninja pool, at 7 GB a job: the alpaka
+# sources (RecoTracker/PixelSeeding has 17 of 4.4 to 8 GB each, the five CA
+# kernels, 6.7 GB each, among them, and RecoTracker/LSTCore one of 11 GB),
+# and what the configuration lists as heavy (the HGCAL and TICL plugins, of
+# 2.5 to 6 GB each). gen/cmssw_cmake.py puts their targets into the pool.
+#
+# Everything else has the other half, at 1.25 GB a job: at their worst, the
+# other compilations of a build with 23 jobs averaged 1.2 GB each. With the
+# pool, that is the -j of the build (build/max_jobs, read by pkgs/cmssw.nix
+# and scripts/worktree.sh), and never fewer than 10, the fixed limit it had
+# before.
+cmake_host_system_information(RESULT available_mib QUERY AVAILABLE_PHYSICAL_MEMORY)
+math(EXPR heavy_jobs "${available_mib} / 2 / 7168")
+if(heavy_jobs LESS 1)
+  set(heavy_jobs 1)
+endif()
+set_property(GLOBAL APPEND PROPERTY JOB_POOLS heavy=${heavy_jobs})
+math(EXPR max_jobs "${heavy_jobs} + ${available_mib} / 2 / 1280")
+if(max_jobs LESS 10)
+  set(max_jobs 10)
+endif()
+file(WRITE "${CMAKE_BINARY_DIR}/max_jobs" "${max_jobs}\n")
+message(STATUS "at most ${max_jobs} jobs at once, ${heavy_jobs} of them heavy compilations (${available_mib} MiB available)")
+
 if(CMSSW_WITH_ALPAKA)
   add_compile_definitions(
     ALPAKA_DEFAULT_HOST_MEMORY_ALIGNMENT=128
@@ -759,18 +788,6 @@ if(CMSSW_WITH_ALPAKA)
   )
   # alpaka headers are needed nearly everywhere the SoA data formats appear
   include_directories(${alpaka_INCLUDE_DIRECTORIES})
-  # The alpaka sources are the heaviest compilations of the build: up to
-  # 3.2 GB each with gcc 16, against well under 1 GB for the rest, and they
-  # come in bursts (RecoTracker/PixelSeeding has a dozen). With Ninja, they
-  # share a pool given half the memory available at configure time, so the
-  # -j of the build does not run more of them than the machine holds.
-  cmake_host_system_information(RESULT available_mib QUERY AVAILABLE_PHYSICAL_MEMORY)
-  math(EXPR alpaka_jobs "${available_mib} / 2 / 3584")
-  if(alpaka_jobs LESS 1)
-    set(alpaka_jobs 1)
-  endif()
-  set_property(GLOBAL APPEND PROPERTY JOB_POOLS alpaka=${alpaka_jobs})
-  message(STATUS "alpaka sources: at most ${alpaka_jobs} compiled at once (${available_mib} MiB available)")
 endif()
 
 # ---------------------------------------------------------------------------

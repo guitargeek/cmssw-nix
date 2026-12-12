@@ -309,12 +309,13 @@ stdenv.mkDerivation {
 
   buildPhase = ''
     runHook preBuild
-    # cap parallelism: a dozen concurrent CMSSW/dictionary compilations can
-    # exhaust the memory of smaller machines (and the alpaka sources, several
-    # times heavier, have a pool of their own sized by memory: see
-    # gen/CMakeLists.txt)
+    # The cores nix gives the build, or the jobs the memory holds where
+    # that is fewer (build/max_jobs, written by the configuration: see
+    # gen/CMakeLists.txt, also for the pool of their own that the alpaka
+    # sources, several times heavier, have within it)
     jobs=$NIX_BUILD_CORES
-    if [ "$jobs" -gt 10 ]; then jobs=10; fi
+    max_jobs=$(cat build/max_jobs)
+    if [ "$jobs" -gt "$max_jobs" ]; then jobs=$max_jobs; fi
     # -k 0: keep going on errors, so one failed build reports every broken
     # target instead of just the first
     cmake --build build -j $jobs -- -k 0

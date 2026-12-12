@@ -23,6 +23,16 @@ bins:
   # cmsExternalGenerator: ExternalGeneratorFilter, which recent generator
   # fragments wrap their generator in, runs it in that helper process
   - GeneratorInterface/Core
+# What compiles in the pool of heavy compilations, with the alpaka sources
+# (gen/CMakeLists.txt sizes it by memory): the HGCAL and TICL plugins, some
+# seventy sources of 2.5 to 6 GB each with gcc 16, where most of the release
+# takes 0.5 GB. A subsystem, or a Subsystem/Package. Left to the -j of the
+# build, they come up together: 19 of RecoTICL's at once held 45 GB.
+heavy:
+  - RecoTICL
+  - DQM/HGCAL
+  - Validation/HGCalValidation
+  - SimCalorimetry/HGCalAssociatorProducers
 subsystems:
     # Tracker alignment, for the differentiable-nuisance study:
     # MisalignedTrackerESProducer applies a misalignment scenario scaled by a

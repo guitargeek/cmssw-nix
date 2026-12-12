@@ -100,7 +100,34 @@ A full CMSSW build is hours, so it is worth not losing the result:
 ```bash
 ./scripts/build.sh              # build both releases and pin them
 ./scripts/build.sh 10_6         # just one
+CORES=96 ./scripts/build.sh     # with more cores than nix.conf's `cores`
 ```
+
+A release compiles with as many jobs as nix gives its build cores: `cores`
+in nix.conf, `--cores` on the command line, `CORES` for the script. Where
+the memory holds fewer, with those (`gen/CMakeLists.txt`): half the memory
+available goes to the heavy compilations, which share a Ninja pool at 7 GB
+a job, and the other half to everything else at 1.25 GB a job. Never fewer
+than 10 jobs in all.
+
+The heavy compilations are the alpaka sources (`RecoTracker/PixelSeeding`
+has 19 above 2.5 GB, of up to 8 GB, and `RecoTracker/LSTCore` one of
+11 GB) and the packages `gen/config.yml` lists under `heavy`: the HGCAL and
+TICL plugins (`RecoTICL`, `DQM/HGCAL`, `Validation/HGCalValidation`,
+`SimCalorimetry/HGCalAssociatorProducers`), some seventy sources of 2.5 to
+6 GB. It is such bursts that the memory has to hold, not the average: at
+the median moment of the build a compilation takes 0.5 GB. Before the HGCAL
+and TICL plugins were in the pool, 19 of `RecoTICL`'s sources were compiled
+at once in a build with 23 jobs, held 45 GB, and left 4 GB of 62 GB
+available.
+
+Measured on 20_1 with gcc 16 and 62 GB, which gives 26 jobs, 4 of them in
+the pool: the pool peaked at 22 GB and the other compilations at 27 GB (26
+of them, 1 GB each), at different moments, and the least that was available
+was 23 GB. What is left outside the pool with sources above 2.5 GB are
+packages with one to three of them (`CondCore/Utilities`,
+`RecoEcal/EgammaClusterProducers`, ...). A package with many, compiled
+together, is what belongs in the list.
 
 The `result-*` out-links this creates are indirect gcroots. It also roots
 the CMSSW checkouts (~500 MB each), which are *not* part of any output's

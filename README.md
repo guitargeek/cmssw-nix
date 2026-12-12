@@ -232,7 +232,9 @@ Both releases build and pass the example suite on `aarch64-darwin` (Apple
 silicon) and `x86_64-linux`; the 20_1 package on macOS needs macOS 26 or
 later, for the floating-point `std::from_chars` of the system C++ library.
 On Linux, in the build sandbox, a 12-core machine with 29 GB of memory
-compiles 20_1 in a little over four hours. What the macOS port changed, and
+compiles 20_1 in a little over four hours, and a 48-core one with 62 GB in
+66 minutes (it is the memory that limits it there, to 26 jobs:
+see [docs/development.md](docs/development.md)). What the macOS port changed, and
 the clang and libc++ issues it found in CMSSW, are in
 [docs/macos.md](docs/macos.md).
 
@@ -292,7 +294,8 @@ store and is what to trust.
   generator and the top-level CMakeLists that defines the scram tools; a
   tool a BuildFile uses but the CMakeLists does not define stops the
   configuration
-* `gen/config.yml`, `gen/config-10_6.yml` — the packages each release builds
+* `gen/config.yml`, `gen/config-10_6.yml` — the packages each release builds,
+  and those whose compilations are heavy enough for the memory-sized pool
 * `nix/` — the 22.05 darwin overlay, the dev shell and check builders
 * `examples/` — the example jobs (`jobs.json`) and what they share
   (`cmake/`, `common/`, `data/`)

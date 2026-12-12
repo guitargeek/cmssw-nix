@@ -120,6 +120,7 @@ def load_config(config_file):
             config["subsystems"][subsystem] = {}
 
     config.setdefault("bins", [])
+    config.setdefault("heavy", [])
 
     return config
 
@@ -188,11 +189,27 @@ def for_this_target(elem, backend):
     return backend is not None and f == "alpaka/" + backend
 
 
+# The pool of heavy compilations (JOB_POOLS in gen/CMakeLists.txt, sized by
+# memory): the alpaka targets, and the targets of what the configuration
+# lists as heavy, a subsystem or a Subsystem/Package. An entry no target is
+# in is an error, as a list that has gone stale would be.
+HEAVY_POOL_LINE = "set_property(TARGET <target> PROPERTY JOB_POOL_COMPILE heavy)"
+heavy_packages = set()
+heavy_packages_used = set()
+
+
+def heavy_pool_lines(root):
+    parts = os.path.normpath(root).split(os.sep)
+    entries = heavy_packages & {parts[0], "/".join(parts[:2])}
+    heavy_packages_used.update(entries)
+    return [HEAVY_POOL_LINE] if entries else []
+
+
 def alpaka_backend_lines():
     """The backend define of an alpaka target, and its place in the pool of
-    heavy compilations (JOB_POOLS in gen/CMakeLists.txt)."""
+    heavy compilations."""
     return ["target_compile_definitions(<target> PRIVATE " + ALPAKA_DEFINE + ")",
-            "set_property(TARGET <target> PROPERTY JOB_POOL_COMPILE alpaka)"]
+            HEAVY_POOL_LINE]
 
 
 def alpaka_dependency_lines(dependency):
@@ -466,6 +483,8 @@ def write_cmake_for_target(cmake, root, elem, n_src_files, root_node, global_lib
         cmake += alpaka_dependency_lines("/".join(parts[:2]))
         cmake += ["target_link_libraries(<target> $<TARGET_NAME_IF_EXISTS:" + "".join(parts[:2]) + ">)"]
         cmake += alpaka_backend_lines()
+    elif not is_interface:
+        cmake += heavy_pool_lines(root)
     # some BuildFiles name their own library here (Geometry/DTGeometryBuilder)
     for lib in (l for l in global_libs if l != target):
         cmake += cmake_dependency_lines(lib)
@@ -556,6 +575,7 @@ def build_xml_to_cmake(root, root_node):
 
 def cmssw_to_cmake(cmssw_src_dir, config_path):
     config = load_config(config_path)
+    heavy_packages.update(config["heavy"])
 
     def compile_package(subsystem, pkg):
         if not subsystem in config["subsystems"]:
@@ -614,6 +634,10 @@ def cmssw_to_cmake(cmssw_src_dir, config_path):
             cmake_in_subsystem[subsystem]["/".join(root.split("/")[2:])] = build_xml_to_cmake(
                 root, ET.fromstring("<root>" + xml + "</root>")
             )
+
+    stale = sorted(heavy_packages - heavy_packages_used)
+    if stale:
+        raise ValueError("The config lists as heavy what the build has no target of: " + ", ".join(stale))
 
     # Finally, include all subdirs into which we have written CMakeList files,
     # once every tool they use is known to be defined

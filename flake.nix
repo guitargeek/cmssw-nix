@@ -587,6 +587,12 @@
             # the C++ library is all CMSSW uses
             pythonSupport = false;
           }).overrideAttrs (old: {
+            # nixpkgs' own onnxruntime is tested by its builders; this one
+            # differs in protobuf and abseil only, and its unit tests take
+            # long to build and run. The recipe takes
+            # onnxruntime_BUILD_UNIT_TESTS from the final doCheck, so they
+            # are not compiled either.
+            doCheck = false;
             cmakeFlags = map (f:
               if pkgs.lib.hasPrefix "-DONNX_CUSTOM_PROTOC_EXECUTABLE" f
               then "-DONNX_CUSTOM_PROTOC_EXECUTABLE:STRING=${pkgs.lib.getExe protobuf-tf}"

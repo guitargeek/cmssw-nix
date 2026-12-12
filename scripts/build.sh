@@ -3,6 +3,11 @@
 #
 #   ./scripts/build.sh            # both releases
 #   ./scripts/build.sh 10_6       # just one
+#   CORES=96 ./scripts/build.sh   # with more cores than nix.conf's `cores`
+#
+# A release compiles with as many jobs as nix gives its build cores (`cores`
+# in nix.conf, here CORES), or as many as the memory holds where that is
+# fewer (gen/CMakeLists.txt).
 #
 # The out-links this creates (result-10_6, result-20_1) are indirect gcroots,
 # so a later `nix-collect-garbage` cannot take a build that cost hours away.
@@ -35,7 +40,8 @@ done
 
 for rel in "${releases[@]}"; do
   echo "==> building .#${attrs[$rel]}"
-  nix build ".#${attrs[$rel]}" --out-link "result-$rel" --print-build-logs
+  nix build ".#${attrs[$rel]}" --out-link "result-$rel" --print-build-logs \
+    ${CORES:+--cores "$CORES"}
 done
 
 # The CMSSW checkouts are ~500 MB each and are not part of any output's runtime

@@ -184,7 +184,12 @@ EOF
   build)
     log=$T/build.log
     if [ $# -gt 0 ]; then
-      in_env "cd '$src/build' && ninja -k 0 $*" 2>&1 | tee "$log" | grep -E '^\[[0-9]+/|^FAILED' || true
+      # (the -j of the build phase: the cores, or the jobs the memory holds;
+      # a tree configured before the configuration wrote those has only the
+      # cores to go by)
+      in_env "cd '$src/build' && jobs=\$(cat max_jobs 2> /dev/null || echo \$NIX_BUILD_CORES) \
+              && if [ \$jobs -gt \$NIX_BUILD_CORES ]; then jobs=\$NIX_BUILD_CORES; fi \
+              && ninja -j \$jobs -k 0 $*" 2>&1 | tee "$log" | grep -E '^\[[0-9]+/|^FAILED' || true
     else
       phase buildPhase > "$log" 2>&1 || true
     fi
