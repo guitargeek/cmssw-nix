@@ -272,13 +272,21 @@ def parse_elements(root_node, root, backend=None):
     cmake = []
     flags = {"LCG_DICT_HEADER": [], "LCG_DICT_XML": []}
 
-    for elem in root_node:
+    # A package BuildFile can wrap its content in an <environment> block (the
+    # allocation monitors of PerfTools: without their use of
+    # PerfTools/AllocMonitor, the libraries to preload name the registry and
+    # do not load it).
+    elems = [sub for elem in root_node for sub in (elem if elem.tag == "environment" else [elem])]
+    for elem in elems:
         if elem.tag == "flags":
             if elem.get("cppflags"):
                 cmake += ['set_target_properties(<target> PROPERTIES COMPILE_FLAGS "' + elem.get("cppflags") + '")']
             if elem.get("CPPDEFINES"):
                 cmake += ["target_compile_definitions(<target> PRIVATE " + elem.get("CPPDEFINES") + ")"]
-            if elem.get("EDM_PLUGIN"):
+            # ("0" opts a library in a plugins/ directory out: it keeps the
+            # lib prefix, by which python imports CondCore/CondDB's
+            # libCondDBPyBind11Interface)
+            if elem.get("EDM_PLUGIN") == "1":
                 cmake += ['set_target_properties(<target> PROPERTIES PREFIX "plugin")']
             if elem.get("LCG_DICT_HEADER"):
                 flags["LCG_DICT_HEADER"] += elem.get("LCG_DICT_HEADER").split()
@@ -288,6 +296,16 @@ def parse_elements(root_node, root, backend=None):
                 flags["DD4HEP_PLUGIN"] = True
             if elem.get("ALPAKA_BACKENDS") is not None:
                 flags["ALPAKA_BACKENDS"] = elem.get("ALPAKA_BACKENDS")
+            # scram passes LDFLAGS on to the link. The ones that matter name a
+            # library no tool brings: ROOT's XMLIO, in the L1 muon packages
+            # (without it L1Trigger/L1TMuonEndCap loads only where something
+            # else has loaded XMLIO before). As ROOT's own target where it is
+            # one, so that the link does not depend on a search path.
+            for flag in (elem.get("LDFLAGS") or "").split():
+                if flag.startswith("-l"):
+                    lib = flag[2:]
+                    cmake += ["target_link_libraries(<target> $<IF:$<TARGET_EXISTS:ROOT::" + lib + ">,ROOT::"
+                              + lib + "," + lib + ">)"]
         if elem.tag == "use" or elem.tag == "lib" and name(elem) != "1":
             if source_only(elem) or not for_this_target(elem, backend):
                 continue
