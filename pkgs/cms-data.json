@@ -108,8 +108,8 @@
     "hash": "sha256-hOiNVIA/YE2yXW8V72xKrAHU9WXefo3i5TfkurR+wX0="
   },
   "RecoTracker/FinalTrackSelectors": {
-    "tag": "V01-06-02",
-    "hash": "sha256-CO5KvhvRmI6c7kNcobUhaZOletShko2QfswOaZDdyU8="
+    "tag": "V01-06-03",
+    "hash": "sha256-0gNPDMT0rFkEfMyPj73ZkPSXFTIpVVixj5Xim9N5LbU="
   },
   "RecoTracker/MkFit": {
     "tag": "V00-20-03",

@@ -549,7 +549,6 @@ subsystems:
           - L1TMonitor
           - L1TMonitorClient
           - MuonMonitor
-          - PFTasks
           - Physics
           - PhysicsObjectsMonitoring
           - PixelLumi

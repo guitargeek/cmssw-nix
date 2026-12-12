@@ -319,12 +319,3 @@ if os.path.exists(pb + "/src/ROOTFilePB.proto") and shutil.which("protoc"):
         with open(pb + "/src/ROOTFilePB.pb.cc", "w") as f:
             f.write(cc)
         shutil.copyfile(gen + ".h", pb + "/interface/ROOTFilePB.pb.h")
-
-# --- an ifstream from a boost::filesystem::path (20_1) ----------------------
-# Alignment/OfflineValidation's Trend opens a std::ifstream from a
-# boost::filesystem::path, relying on the path converting implicitly to a
-# std::string - which it does only where boost::filesystem::path::string_type
-# is std::string and the conversion is not disabled. Name the string.
-path = "cmssw/Alignment/OfflineValidation/src/Trend.cc"
-if os.path.exists(path):
-    edit(path, lambda src: src.replace("  ifstream f(file);\n", "  ifstream f(file.string());\n", 1))

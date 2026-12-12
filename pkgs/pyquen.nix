@@ -15,6 +15,11 @@ stdenv.mkDerivation rec {
 
   # cmsdist's: a FORMAT gfortran 15 rejects (a missing comma)
   patches = [ ./pyquen-gcc15.patch ];
+  # The source has DOS line endings, which a patch kept in git with plain
+  # ones does not apply to ("different line endings").
+  prePatch = ''
+    sed -i 's/\r$//' src/pyquen1_5.f
+  '';
 
   nativeBuildInputs = [ cmake gfortran ];
   buildInputs = [ pythia6 lhapdf ];

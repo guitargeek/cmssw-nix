@@ -9,10 +9,10 @@
     # the tbb::task API that old FWCore needs, python 3.9.
     nixpkgs-2205.url = "github:NixOS/nixpkgs/nixos-22.05";
 
-    # CMSSW master as of 2026-12-05 (36 commits after the integration build
-    # CMSSW_20_1_X_2026-12-04-2300, past 20_1_0_pre6); version below
+    # CMSSW master as of 2026-12-11 (the integration build
+    # CMSSW_20_1_X_2026-12-11-2300, past 20_1_0_pre6); version below
     cmssw-src = {
-      url = "github:cms-sw/cmssw/f71d059ee943ff3412e8d5be2bd7742286ba9ca5";
+      url = "github:cms-sw/cmssw/68465b3803660c6445cc665c07b932cadfcd38f6";
       flake = false;
     };
 
@@ -21,15 +21,17 @@
       flake = false;
     };
 
+    # the commit cmsdist's alpaka.spec builds: 2.2.0 with the Philox and
+    # seeding fixes from its develop branch
     alpaka-src = {
-      url = "github:alpaka-group/alpaka/2.2.0";
+      url = "github:alpaka-group/alpaka/e705ec991d8b0f4c2e57e984a0970c7b15fd0a49";
       flake = false;
     };
 
     # header-only portable math functions (the 20_1 TICL geometry): the
     # commit cmsdist's xtd.spec builds
     xtd-src = {
-      url = "github:cms-patatrack/xtd/fdcc02011bbb1941f6b2c1226a9983a77d5a056e";
+      url = "github:cms-patatrack/xtd/1c7b7f98eb9975dbdf06de4f0cf36142fbcbc501";
       flake = false;
     };
 
@@ -544,7 +546,7 @@
           };
 
           # One protobuf in the process, TensorFlow's: its libraries carry
-          # protobuf 6.31.1 (the release's version too) on abseil 20250814,
+          # protobuf 6.31.1 (the release's version too) on abseil 20260526,
           # and export protobuf's inline code as weak definitions, which
           # dyld coalesces with those of any other protobuf loaded - with
           # nixpkgs' 6.36 next to it, loading both crashes in the static
@@ -564,7 +566,7 @@
           # lock - a 4-thread RECO within its first hundred events. Names
           # of their own keep each copy on its own hooks; nothing outside
           # abseil calls them.
-          abseil-cpp-tf = pkgs.abseil-cpp_202508.overrideAttrs (old: {
+          abseil-cpp-tf = pkgs.abseil-cpp_202605.overrideAttrs (old: {
             postPatch = (old.postPatch or "") + ''
               grep -rl AbslInternalPerThreadSem absl \
                 | xargs sed -i 's/AbslInternalPerThreadSem/AbslInternalPerThreadSemNixpkgs/g'
@@ -595,8 +597,8 @@
 
           cmssw-build_201 = pkgs.callPackage ./pkgs/cmssw.nix {
             src = cmssw-src;
-            # named like an integration build, after the commit's time
-            version = "CMSSW_20_1_X_2026-12-05-1002";
+            # the integration build this commit is
+            version = "CMSSW_20_1_X_2026-12-11-2300";
             inherit alpaka-src xtd-src conifer-src cms-md5 root;
             tbb = pkgs.onetbb;
             pybind11 = pkgs.python3Packages.pybind11;

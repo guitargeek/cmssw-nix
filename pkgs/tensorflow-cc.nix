@@ -58,6 +58,22 @@ stdenv.mkDerivation {
     mkdir -p $out/include
     cp -r tensorflow/include $out/include/tensorflow-cc
 
+    # The wheel's abseil headers leave two types to the language level of
+    # whoever includes them: absl::SourceLocation and the ordering types are
+    # abseil's own classes before C++20 and the std ones from C++20 on. The
+    # libraries are C++17 and the release is C++20, so pin them to what the
+    # libraries were built with. Left alone, an absl::Status made in CMSSW
+    # records its std::source_location where TensorFlow reads abseil's own
+    # type, and the functions that make one (status_internal::MakeErrorImpl)
+    # are ones the libraries do not have: PhysicsTools/TensorFlow then loads
+    # only in a process that happens to have the build's own abseil loaded
+    # already (TensorFlow 2.22, Abseil 20260526).
+    substituteInPlace $out/include/tensorflow-cc/absl/base/options.h \
+      --replace-fail '#define ABSL_OPTION_USE_STD_SOURCE_LOCATION 2' \
+                     '#define ABSL_OPTION_USE_STD_SOURCE_LOCATION 0' \
+      --replace-fail '#define ABSL_OPTION_USE_STD_ORDERING 2' \
+                     '#define ABSL_OPTION_USE_STD_ORDERING 0'
+
     # The SavedModel tag constants are the one header of the C++ API the
     # wheel leaves out (PhysicsTools/TensorFlow includes it). As in the
     # TensorFlow sources:

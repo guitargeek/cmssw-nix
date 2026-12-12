@@ -3,17 +3,17 @@
     "alpaka-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1791457996,
-        "narHash": "sha256-VXXdc5QLEl9GBrccfGTDkLJnCiSjuLJT8yemrZxq/Lg=",
+        "lastModified": 1795600747,
+        "narHash": "sha256-QdaOCoxq3gX4jqIcDE09hpzKGSzLv7ZBL3xSKBAZMJY=",
         "owner": "alpaka-group",
         "repo": "alpaka",
-        "rev": "4dc5ea558defeab95427e114a2dd9da83cc4d215",
+        "rev": "e705ec991d8b0f4c2e57e984a0970c7b15fd0a49",
         "type": "github"
       },
       "original": {
         "owner": "alpaka-group",
-        "ref": "2.2.0",
         "repo": "alpaka",
+        "rev": "e705ec991d8b0f4c2e57e984a0970c7b15fd0a49",
         "type": "github"
       }
     },
@@ -122,17 +122,17 @@
     "cmssw-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1796461363,
-        "narHash": "sha256-QL+k8uH8I6V0ceTN1NUsropkxJuccsfcVILz/OqXYkM=",
+        "lastModified": 1796979077,
+        "narHash": "sha256-k1HiWsuTUeuD/8NnskM6NQNh6JaFKpLMJPRIPj3ypNA=",
         "owner": "cms-sw",
         "repo": "cmssw",
-        "rev": "f71d059ee943ff3412e8d5be2bd7742286ba9ca5",
+        "rev": "68465b3803660c6445cc665c07b932cadfcd38f6",
         "type": "github"
       },
       "original": {
         "owner": "cms-sw",
         "repo": "cmssw",
-        "rev": "f71d059ee943ff3412e8d5be2bd7742286ba9ca5",
+        "rev": "68465b3803660c6445cc665c07b932cadfcd38f6",
         "type": "github"
       }
     },
@@ -454,11 +454,11 @@
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1796087880,
-        "narHash": "sha256-P2MPChVGraSc3Lt8RCUpTwu07reSinLxqmVV/rzq2io=",
+        "lastModified": 1796840808,
+        "narHash": "sha256-CiN1yJeCXmymj87irCF6TEvUCqZU7dRwN0C91bQ5t/Y=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
+        "rev": "a349d4b3ce421fa2a68b233bf13609665ebf0884",
         "type": "github"
       },
       "original": {
@@ -593,17 +593,17 @@
     "xtd-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1768483289,
-        "narHash": "sha256-aiuNkcS3dETl/mrVMQhtAo9nzLmJdCLsfUBA7+PofgU=",
+        "lastModified": 1796826422,
+        "narHash": "sha256-8kSWarQoYH+BiRlhDasJja1qnqEfb5E1My3E84dKR5A=",
         "owner": "cms-patatrack",
         "repo": "xtd",
-        "rev": "fdcc02011bbb1941f6b2c1226a9983a77d5a056e",
+        "rev": "1c7b7f98eb9975dbdf06de4f0cf36142fbcbc501",
         "type": "github"
       },
       "original": {
         "owner": "cms-patatrack",
         "repo": "xtd",
-        "rev": "fdcc02011bbb1941f6b2c1226a9983a77d5a056e",
+        "rev": "1c7b7f98eb9975dbdf06de4f0cf36142fbcbc501",
         "type": "github"
       }
     }

@@ -207,14 +207,6 @@ for path, headers in missing_includes.items():
     # (some are only missing in 10_6)
     edit(path, add_includes, required=release_cycle < (11, 0) or path not in includes_10_6_only)
 
-# --- a hit range that is not a sized range under libc++ (20_1) ------------
-# LST's output converter takes std::ranges::size of a TrajectorySeed's hit
-# range, whose OwnVector iterators libc++ does not count as a sized range.
-path = "cmssw/RecoTracker/LST/plugins/LSTOutputConverter.cc"
-if os.path.exists(path):
-    edit(path, lambda src: src.replace("std::ranges::size(pixelSeed->recHits())",
-                                       "pixelSeed->nHits()"))
-
 # --- a persistent std::atomic<int> under libc++ (20_1) ---------------------
 # DetSetVectorNew's Item keeps its data offset in a std::atomic<int>, which
 # is written out (the clusters and digis of every RAW and RECO file). ROOT
@@ -353,30 +345,6 @@ if os.path.exists(path):
             src = "\n".join(lines)
         return src.replace('execv("/bin/sh", argv);', 'execv("/bin/sh", const_cast<char* const*>(argv));')
     edit(path, portable_helper_process)
-
-# --- uint64_t is unsigned long long on macOS (20_1) ------------------------
-# The L1 particle-flow jet formats overload unpack() for both
-# std::array<uint64_t, 2> and std::array<unsigned long long, 2>. Those are
-# two types where uint64_t is unsigned long (Linux) and one type where it is
-# unsigned long long (macOS), and there the second overload redeclares the
-# first. Keep it only where the types differ, as a template constrained to
-# exactly unsigned long long, so the overload set on Linux is unchanged.
-for path in ["cmssw/DataFormats/L1TParticleFlow/interface/jets.h",
-             "cmssw/DataFormats/L1TParticleFlow/interface/gt_datatypes.h"]:
-    if not os.path.exists(path):
-        continue
-    def ull_overload_where_distinct(src):
-        src, n = re.subn(
-            r"inline static (\w+) unpack\(const std::array<long long unsigned int, 2> &src\) \{",
-            r"template <typename U = long long unsigned int,"
-            r" typename = std::enable_if_t<std::is_same_v<U, long long unsigned int> && !std::is_same_v<U, uint64_t>>>"
-            "\n    "
-            r"inline static \1 unpack(const std::array<U, 2> &src) {",
-            src)
-        if n and "#include <type_traits>" not in src:
-            src = src.replace("#include <array>", "#include <array>\n#include <type_traits>", 1)
-        return src
-    edit(path, ull_overload_where_distinct)
 
 # --- conditions payloads read through std::stringbuf::pubsetbuf (10_6) ----
 # default_deserialize hands the payload bytes to a std::stringbuf with
@@ -629,10 +597,3 @@ for path in ("cmssw/Validation/Geometry/src/MaterialBudgetTree.cc",
 path = "cmssw/FastSimulation/SimplifiedGeometryPropagator/interface/InteractionModel.h"
 if os.path.exists(path) and release_cycle < (11, 0):
     edit(path, lambda src: src.replace("#include <string>\n", "#include <ostream>\n#include <string>\n", 1))
-
-# --- ulong, a glibc typedef (20_1) ------------------------------------------
-# <sys/types.h> on glibc defines ulong as unsigned long; macOS's does not.
-for path in ("cmssw/DQMServices/FileIO/plugins/DQMFileSaverPB.h",
-             "cmssw/DQMServices/FileIO/plugins/DQMFileSaverPB.cc"):
-    if os.path.exists(path):
-        edit(path, required=release_cycle >= (11, 0), editor=lambda src: re.sub(r"\bulong\b", "unsigned long", src))
