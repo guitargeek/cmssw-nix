@@ -161,9 +161,12 @@ of the NanoAOD with every generated muon reconstructed.
   jemalloc's heap profiles). The dCache adaptor, Callgrind and the
   allocation monitors are Linux-only. Not built at all are the 41 packages
   that need externals the flake does not have: the event display
-  (Fireworks: ROOT's GUI and OpenGL), the Oracle online databases, the
-  generators HYDJET 1, Herwig 7, Sherpa and CepGen, PyTorch, TensorFlow's
-  AOT runtime, Millepede, and the static analyzer of CMSSW's own code.
+  (Fireworks: ROOT's GUI and OpenGL) and ECAL's correlated-noise analysis
+  (ROOT's GUI), the online databases (Oracle, and the tracker's online
+  configuration database), the generators HYDJET 1, Herwig 7, Sherpa and
+  CepGen, PyTorch, TensorFlow's AOT runtime, Millepede, the simulation
+  linked into one library against a static Geant4
+  (`BigProducts/Simulation`), and the static analyzer of CMSSW's own code.
 
 Machine learning: on 20_1 the TensorFlow C++ API (from nixpkgs' binary
 wheel, [pkgs/tensorflow-cc.nix](pkgs/tensorflow-cc.nix)), ONNX Runtime and
