@@ -398,12 +398,14 @@ if(CMSSW_WITH_HIGHFIVE)
   set(highfive_LIBRARIES ${hdf5_LIBRARIES})
 endif()
 if(CMSSW_WITH_SIGCPP)
-  # libsigc++ 2: headers under include/sigc++-2.0, and the generated
-  # sigc++config.h next to the library
-  find_library(sigcpp_LIBRARIES NAMES sigc-2.0 REQUIRED)
-  find_path(sigcpp_INCLUDE_DIRECTORIES NAMES sigc++/sigc++.h PATH_SUFFIXES sigc++-2.0 REQUIRED)
+  # libsigc++ 3 (20_1) or 2 (10_6), whichever the build has: headers under
+  # include/sigc++-<abi>, and the generated sigc++config.h next to the
+  # library
+  find_library(sigcpp_LIBRARIES NAMES sigc-3.0 sigc-2.0 REQUIRED)
+  string(REGEX REPLACE ".*sigc-([0-9.]+)\\.[a-z]+$" "\\1" _sigcpp_abi ${sigcpp_LIBRARIES})
+  find_path(sigcpp_INCLUDE_DIRECTORIES NAMES sigc++/sigc++.h PATH_SUFFIXES sigc++-${_sigcpp_abi} REQUIRED)
   get_filename_component(_sigcpp_libdir ${sigcpp_LIBRARIES} DIRECTORY)
-  list(APPEND sigcpp_INCLUDE_DIRECTORIES ${_sigcpp_libdir}/sigc++-2.0/include)
+  list(APPEND sigcpp_INCLUDE_DIRECTORIES ${_sigcpp_libdir}/sigc++-${_sigcpp_abi}/include)
 endif()
 if(CMSSW_WITH_CORAL)
   # the CORAL libraries carry the lcg_ prefix (CoralKernel dlopens the
@@ -420,7 +422,7 @@ set(_root_common_libs
   ROOT::Core ROOT::RIO ROOT::Net ROOT::Tree ROOT::TreePlayer ROOT::Thread
   ROOT::MathCore ROOT::MathMore ROOT::Hist ROOT::Matrix ROOT::Physics
   ROOT::GenVector ROOT::Smatrix ROOT::ROOTVecOps)
-foreach(_t root rootcore rootcling rootrflx rootmath rootmathcore
+foreach(_t root rootcore rootcling rootrflx rootmath rootmathcore rootthread
         roothistmatrix rootsmatrix rootrio rootphysics)
   set(${_t}_LIBRARIES ${_root_common_libs})
   set(${_t}_INCLUDE_DIRECTORIES ${ROOT_INCLUDE_DIRS})
@@ -458,6 +460,41 @@ set(rootmlp_INCLUDE_DIRECTORIES ${ROOT_INCLUDE_DIRS})
 # RooFit (PhysicsTools/Utilities)
 set(roofit_LIBRARIES ${_root_common_libs} ROOT::RooFitCore ROOT::RooFit)
 set(roofit_INCLUDE_DIRECTORIES ${ROOT_INCLUDE_DIRS})
+if(CMSSW_WITH_OPENGL)
+  # What draws windows: the event display (Fireworks) and ECAL's
+  # correlated-noise analysis. The tools of ROOT's GUI, OpenGL and Eve
+  # libraries, each with the library cmsdist's tool of that name has (the
+  # ROOT targets bring what those depend on), and OpenGL itself. Only in a
+  # build with OpenGL, so that elsewhere a package that uses one of them
+  # stops the configuration rather than build untried.
+  set(rootrint_LIBRARIES ${_root_common_libs} ROOT::Rint)
+  set(rootgui_LIBRARIES ${_root_common_libs} ROOT::Gui)
+  # (as cmsdist's, rootinteractive comes with libpng and libjpeg: the event
+  # display writes its views as images with them)
+  find_library(_libpng NAMES png REQUIRED)
+  find_library(_libjpeg NAMES jpeg REQUIRED)
+  find_path(_png_include NAMES png.h REQUIRED)
+  find_path(_jpeg_include NAMES jpeglib.h REQUIRED)
+  set(rootinteractive_LIBRARIES ${_root_common_libs} ROOT::Gui ROOT::Rint ${_libpng} ${_libjpeg})
+  set(rootinteractive_INCLUDE_DIRECTORIES ${ROOT_INCLUDE_DIRS} ${_png_include} ${_jpeg_include})
+  set(rootged_LIBRARIES ${_root_common_libs} ROOT::Ged)
+  set(rootguihtml_LIBRARIES ${_root_common_libs} ROOT::GuiHtml)
+  set(rootx11_LIBRARIES ${_root_common_libs} ROOT::GX11)
+  set(rootrgl_LIBRARIES ${_root_common_libs} ROOT::RGL)
+  set(rooteve_LIBRARIES ${_root_common_libs} ROOT::Eve)
+  set(rootgeompainter_LIBRARIES ${_root_common_libs} ROOT::GeomPainter)
+  set(rootgeomchecker_LIBRARIES ${_root_common_libs} ROOT::GeomChecker)
+  foreach(_t rootrint rootgui rootged rootguihtml rootx11
+          rootrgl rooteve rootgeompainter rootgeomchecker)
+    set(${_t}_INCLUDE_DIRECTORIES ${ROOT_INCLUDE_DIRS})
+  endforeach()
+  find_library(_libgl NAMES GL REQUIRED)
+  find_library(_libglu NAMES GLU REQUIRED)
+  find_path(opengl_INCLUDE_DIRECTORIES NAMES GL/glu.h REQUIRED)
+  find_path(_gl_include NAMES GL/gl.h REQUIRED)
+  list(APPEND opengl_INCLUDE_DIRECTORIES ${_gl_include})
+  set(opengl_LIBRARIES ${_libgl} ${_libglu})
+endif()
 set(roofitcore_LIBRARIES ${_root_common_libs} ROOT::RooFitCore)
 set(roofitcore_INCLUDE_DIRECTORIES ${ROOT_INCLUDE_DIRS})
 # Minuit2: from ROOT if it was built with it, else from the standalone
@@ -533,6 +570,38 @@ if(CMSSW_WITH_HYDJET2)
   find_library(_hydjet2 NAMES hydjet2 REQUIRED)
   set(hydjet2_LIBRARIES ${_hydjet2} ${pyquen_LIBRARIES})
   find_path(hydjet2_INCLUDE_DIRECTORIES NAMES Hydjet2.h REQUIRED)
+endif()
+
+# The Millepede II alignment: Mille, the writer and reader of its binary
+# files (scram's mille: the C++ library and its C interface), and the
+# General Broken Lines track refit, which is built on it.
+if(CMSSW_WITH_MILLE)
+  find_library(_mille2 NAMES Mille2 REQUIRED)
+  find_library(_millec NAMES MilleC REQUIRED)
+  set(mille_LIBRARIES ${_mille2} ${_millec} ${zlib_LIBRARIES})
+  find_path(mille_INCLUDE_DIRECTORIES NAMES Mille/MilleFactory.h REQUIRED)
+endif()
+if(CMSSW_WITH_GBL)
+  find_library(_gbl NAMES GBL REQUIRED)
+  set(gbl_LIBRARIES ${_gbl} ${mille_LIBRARIES})
+  find_path(gbl_INCLUDE_DIRECTORIES NAMES GblTrajectory.h REQUIRED)
+endif()
+
+# Herwig 7 on ThePEG. Their libraries are in directories of their own
+# (lib/ThePEG, lib/Herwig), from where ThePEG also loads its modules at run
+# time. LesHouches.so and Herwig.so are two of those modules, linked for the
+# classes the interface uses of them, as scram's tools have it.
+if(CMSSW_WITH_THEPEG)
+  find_library(_thepeg NAMES ThePEG PATH_SUFFIXES ThePEG REQUIRED)
+  find_library(_thepeg_leshouches NAMES LesHouches.so PATH_SUFFIXES ThePEG REQUIRED)
+  set(thepeg_LIBRARIES ${_thepeg} ${_thepeg_leshouches} ${lhapdf_LIBRARIES} ${gsl_LIBRARIES})
+  find_path(thepeg_INCLUDE_DIRECTORIES NAMES ThePEG/Config/ThePEG.h REQUIRED)
+endif()
+if(CMSSW_WITH_HERWIG7)
+  find_library(_herwig_api NAMES HerwigAPI PATH_SUFFIXES Herwig REQUIRED)
+  find_library(_herwig NAMES Herwig.so PATH_SUFFIXES Herwig REQUIRED)
+  set(herwig7_LIBRARIES ${_herwig_api} ${_herwig} ${thepeg_LIBRARIES})
+  find_path(herwig7_INCLUDE_DIRECTORIES NAMES Herwig/API/HerwigAPI.h REQUIRED)
 endif()
 
 # sockets: scram's system libraries for sockets and dynamic loading (crypt,

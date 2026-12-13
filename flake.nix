@@ -422,6 +422,27 @@
           pyquen = pkgs.callPackage ./pkgs/pyquen.nix { inherit pythia6; };
           hydjet2 = pkgs.callPackage ./pkgs/hydjet2.nix { inherit pythia6 pyquen root; };
 
+          # Millepede II's part of the tracker alignment: the writer of its
+          # binary files (Mille) and the General Broken Lines track refit
+          mille = pkgs.callPackage ./pkgs/mille.nix { inherit root; };
+          gbl = pkgs.callPackage ./pkgs/gbl.nix { inherit mille root; };
+
+          # Herwig 7 and ThePEG, nixpkgs' on a HepMC 3 without its ROOT I/O.
+          # Herwig's repository of defaults loads ThePEG's HepMC interface,
+          # and that would bring nixpkgs' libHepMC3rootIO into the job: its
+          # ROOT dictionary declares HepMC::FourVector and the like as other
+          # names for the HepMC 3 classes, in the interpreter in which
+          # CMSSW's dictionaries have declared the HepMC 2 classes of those
+          # names, and the job stops on ROOT's error. (That library is also
+          # what the nixpkgs HepMC 3 needs a second ROOT for, nixpkgs' own.)
+          hepmc3_201 = pkgs.hepmc3.overrideAttrs (old: {
+            buildInputs = [ ];
+            cmakeFlags = old.cmakeFlags ++ [ "-DHEPMC3_ENABLE_ROOTIO=OFF" ];
+          });
+          rivet_201 = pkgs.rivet.override { hepmc3 = hepmc3_201; };
+          thepeg_201 = pkgs.thepeg.override { hepmc3 = hepmc3_201; rivet = rivet_201; };
+          herwig_201 = pkgs.herwig.override { thepeg = thepeg_201; };
+
           # Of the L1 menus, the one the 20_1 Global Trigger emulator's
           # defaults name (simGtStage2Digis, PrescalesVetosFract_cff), with
           # its prescale and mask tables: 11 MB of the repository's 80.
@@ -663,6 +684,24 @@
               # Linux only in nixpkgs: the dCache client, and valgrind's
               # client-request headers (PerfTools/Callgrind)
               inherit (pkgs) dcap valgrind;
+              # The event display (Fireworks), on X11 and OpenGL. Linux only
+              # so far: ROOT's graphics on macOS are Cocoa's, without the
+              # X11 library Fireworks/Core links, and that was not tried.
+              # Its signals are libsigc++ 3's, as in cmsdist (3.2.0).
+              inherit (pkgs) libGLU libpng libjpeg;
+              libsigcxx = pkgs.libsigcxx_3_0;
+              # The Millepede alignment. Linux only so far as well: the two
+              # libraries (pkgs/mille.nix, with a Fortran module, and
+              # pkgs/gbl.nix) were not tried on macOS.
+              inherit mille gbl;
+              # Herwig 7 on ThePEG (7.3.0 on 2.3.0, where cmsdist has 7.2.2 on
+              # 2.2.2), with the HepMC 3 and the Rivet they are built on in
+              # place of nixpkgs' (above). Linux only: nixpkgs has neither
+              # Herwig nor ThePEG available for macOS.
+              herwig7 = herwig_201;
+              thepeg = thepeg_201;
+              hepmc3 = hepmc3_201;
+              rivet = rivet_201;
               # Linux only here: Pythia 6's state is Fortran common blocks
               # that several libraries share, which Mach-O's two-level
               # namespace would give each library a copy of
@@ -747,7 +786,9 @@
           # hls, whose ap_int.h DataFormats/HLTReco's trigger object collections
           # include (through the Phase-2 GT candidate), so any module reading
           # HLT filter results does.
-          extraPackages_201 = [ pkgs.onetbb pkgs.fmt coral classlib hls pythia8_201 geant4_201 geant4-data_201 cicada axol1tl emtf-nn pkgs.lhapdf.pdf_sets.NNPDF31_nnlo_hessian_pdfas pkgs.lhapdf.pdf_sets.NNPDF23_lo_as_0130_qed pkgs.lhapdf.pdf_sets.CT10nlo ];
+          extraPackages_201 = [ pkgs.onetbb pkgs.fmt coral classlib hls pythia8_201 geant4_201 geant4-data_201 cicada axol1tl emtf-nn pkgs.lhapdf.pdf_sets.NNPDF31_nnlo_hessian_pdfas pkgs.lhapdf.pdf_sets.NNPDF23_lo_as_0130_qed pkgs.lhapdf.pdf_sets.CT10nlo ]
+            # the PDF sets of Herwig's defaults, where the release has Herwig
+            ++ pkgs.lib.optionals (!isDarwin) [ pkgs.lhapdf.pdf_sets.CT14lo pkgs.lhapdf.pdf_sets.CT14nlo ];
           # geant4-data is here for its setup hook alone: the ten G4*DATA
           # variables have to be in the environment of anything that runs the
           # simulation. It deliberately does not go in gen/setup-hook.sh, which

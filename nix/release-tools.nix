@@ -29,6 +29,11 @@ rec {
     buildInputs = userPackages ps cmsswPkg rootPkg extraPackages;
   };
 
+  # Whether the check of an example job has the event display draw: the job
+  # says so ("display" in jobs.json), and the display is built on Linux only
+  # (X11 and OpenGL; flake.nix).
+  drawsOn = ps: job: (job.display or false) && ps.stdenv.hostPlatform.isLinux;
+
   # Build one example directory against a release and run its configs.
   # This is examples/run_all.sh done hermetically: the sources come from
   # the store, the environment is exactly the dev shell's, and a failure
@@ -53,7 +58,9 @@ rec {
         ];
       };
 
-      nativeBuildInputs = [ ps.cmake ps.ninja ];
+      # (a job that draws - "display" in jobs.json - gets a virtual X server
+      # to draw on: see the check phase)
+      nativeBuildInputs = [ ps.cmake ps.ninja ] ++ lib.optional (drawsOn ps job) ps.xvfb-run;
       buildInputs = userPackages ps cmsswPkg rootPkg extraPackages;
 
       # The examples drive cmake themselves (they need CMSSW_BASE from the
@@ -80,6 +87,18 @@ rec {
         # examples/run_all.sh): fail here, on the loader's message
         edmPluginRefresh $PWD/build 2>&1 | tee refresh.log
         if grep -q 'unable to load' refresh.log; then exit 1; fi
+        ${lib.optionalString (drawsOn ps job) ''
+          # The event display in the sandbox: its OpenGL is libglvnd's, which
+          # looks for the driver of the X server's vendor on the system. Here
+          # that is Mesa's software renderer, from the store.
+          export LD_LIBRARY_PATH=${ps.mesa}/lib:$LD_LIBRARY_PATH
+          export LIBGL_DRIVERS_PATH=${ps.mesa}/lib/dri
+          export __GLX_VENDOR_LIBRARY_NAME=mesa
+          export LIBGL_ALWAYS_SOFTWARE=1
+          # ... and a job that finds no X server then is to fail, not to skip
+          # the drawing as it does in a shell without one
+          export CMSSW_EXAMPLE_DISPLAY_REQUIRED=1
+        ''}
         for cfg in ${ps.lib.escapeShellArgs job.cfgs}; do
           echo "=== $cfg"
           log=$(basename "''${cfg%.py}").log

@@ -6,12 +6,26 @@ examples/*/build*/
 # refresh.log, run.log and check.log, and a job run by hand can leave others.
 examples/*/*.log
 examples/NanoGen/nanogen.root
+# the Herwig job: the input file the interface writes for Herwig, Herwig's
+# run file and its report of the run
+examples/NanoGen/HerwigConfig.in
+examples/NanoGen/zmumu_herwig.run
+examples/NanoGen/zmumu_herwig-S*
 examples/MyAnalyzer/myelectrons.root
 examples/MiniAODReader/miniaod.root
 examples/MuonGunSim/muon_gun_sim.root
 examples/MuonGunDigi/muon_gun_digi.root
 examples/MuonGunDigi/muon_gun_nano.root
 examples/MuonGunDigi/muon_gun_raw.dat
+# the event display job: the events, the geometry, cmsShow's configuration
+# and the pictures it saves
+examples/MuonGunDigi/muon_gun_display.root
+examples/MuonGunDigi/cmsRecoGeom-muongun.root
+examples/MuonGunDigi/muon_gun_display.fwc
+examples/MuonGunDigi/muon_gun_display_views/
+# the Millepede job: the records for pede and the alignables
+examples/MuonGunDigi/muon_gun_mille.dat
+examples/MuonGunDigi/muon_gun_mille_tree.root
 examples/MuonGunDigi/sim_conditions.db
 *.pyc
 __pycache__/

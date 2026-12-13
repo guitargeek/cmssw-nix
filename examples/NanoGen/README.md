@@ -55,6 +55,41 @@ it for five minutes (the fragments' `_external_process_waitTime_`) before
 it fails. 10_6 has no `ExternalGeneratorFilter`, so this job is 20_1
 only.
 
+## Herwig 7 (20_1 on Linux)
+
+`python/zmumu_herwig_cfg.py` generates the same Z → μμ events with Herwig 7
+instead, and asks the same `GenZmumuChecker` about them (≥ 75% at the
+peak). The hard process (`MEqq2gZ2ff`, above 50 GeV like the Pythia jobs),
+the angular-ordered parton shower, the cluster hadronisation and the decays
+are Herwig's own, run inside `cmsRun` by `Herwig7GeneratorFilter`
+(`GeneratorInterface/Herwig7Interface`): the module turns the parameter
+sets of its configuration into a Herwig input file, has Herwig read that
+into a run file, and generates from it.
+
+It is a regression test for what the other two jobs do not touch:
+
+* the interface linked against the release's Herwig and ThePEG, and Herwig
+  finding its repository of defaults and loading its modules at run time,
+  from the directory the fragments name as `${HERWIGPATH}` and the
+  release's setup hook sets;
+* ThePEG's LHAPDF interface with Herwig's default PDF sets, CT14 LO and
+  NLO, which the dev shell provides. The settings are Herwig's defaults for
+  LHC collisions, not a CMS tune: those ask for PDF sets the dev shell does
+  not carry.
+
+Herwig and ThePEG are nixpkgs' (7.3.0 on 2.3.0, where CMS builds its
+releases with 7.2.2 on 2.2.2), built here on a HepMC 3 without its ROOT I/O
+library ([flake.nix](../../flake.nix)). With nixpkgs' own builds this job
+stopped before its first event: ThePEG's HepMC interface, which Herwig's
+defaults load, brings `libHepMC3rootIO` into the process, and the ROOT
+dictionary of that library declares `HepMC::FourVector` and its neighbours
+as other names for the HepMC 3 classes - in the interpreter in which
+CMSSW's dictionaries have declared the HepMC 2 classes of those names.
+
+The job is in the 20_1 list only. nixpkgs has neither Herwig nor ThePEG
+for macOS: there the release is without the interface, and the job says so
+and generates nothing.
+
 ## Building and running
 
 From this directory, inside `nix develop .#cmssw_10_6_30` (10_6) or
@@ -70,6 +105,7 @@ edmPluginRefresh $PWD/build
 cmsRun python/nanogen_cfg.py
 python3 python/nanogen_cfg_check.py
 cmsRun python/zmumu_lhapdf_extgen_cfg.py   # 20_1
+cmsRun python/zmumu_herwig_cfg.py          # 20_1; generates on Linux only
 ```
 
 Expected output (the exact fractions vary with the seed and the Pythia
@@ -82,4 +118,5 @@ nanogen.root: 200 events, 173 with a dimuon mass at the Z (86%)
 nanoAOD readback OK
 ```
 
-On 20_1: 169 of 200 (84%); the LHAPDF job: 174 of 200.
+On 20_1: 169 of 200 (84%); the LHAPDF job: 174 of 200; the Herwig job: 168
+of 200.

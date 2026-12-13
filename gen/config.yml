@@ -8,10 +8,9 @@
 # packers and unpackers with the streamer format; then to every package the
 # build's externals allow (gen/rank_blockers.py lists any that would build
 # and are not here). Left out are the packages that need externals the flake
-# does not have: the event display (ROOT's GUI and OpenGL) and ECAL's
-# correlated-noise analysis (ROOT's GUI), the online databases (Oracle, and
+# does not have: the online databases (Oracle, and
 # the tracker's online configuration database), the generators HYDJET 1,
-# Herwig 7, Sherpa and CepGen, PyTorch, TensorFlow's AOT runtime, Millepede,
+# Sherpa and CepGen, PyTorch, TensorFlow's AOT runtime,
 # the simulation linked into one library against a static Geant4
 # (BigProducts/Simulation), and the static analyzer; and the plugins listed
 # under no_plugins, for the same reason.
@@ -23,6 +22,8 @@ bins:
   # cmsExternalGenerator: ExternalGeneratorFilter, which recent generator
   # fragments wrap their generator in, runs it in that helper process
   - GeneratorInterface/Core
+  # cmsShow.exe, the event display
+  - Fireworks/Core
 # What compiles in the pool of heavy compilations, with the alpaka sources
 # (gen/CMakeLists.txt sizes it by memory): the HGCAL and TICL plugins, some
 # seventy sources of 2.5 to 6 GB each with gcc 16, where most of the release
@@ -60,6 +61,11 @@ subsystems:
           - MTDAlignment
           - SurveyAnalysis
           - TwoBodyDecay
+          # the Millepede alignment, where the build has Mille and General
+          # Broken Lines (Linux); elsewhere gen/prepare leaves the two their
+          # python
+          - MillePedeAlignmentAlgorithm
+          - ReferenceTrajectories
     AnalysisAlgos:
         whitelist:
           - SiStripClusterInfoProducer
@@ -92,6 +98,10 @@ subsystems:
           - EcalCorrectionModules
           - EcalLaserSorting
           - EcalTBCondTools
+          # ROOT's GUI: as the event display (Fireworks), where the build
+          # has OpenGL
+          - EcalCorrelatedNoiseAnalysisAlgos
+          - EcalCorrelatedNoiseAnalysisModules
     CalibFormats:
         whitelist:
           - CaloObjects
@@ -688,6 +698,27 @@ subsystems:
           - TrajectoryManager
           - Utilities
           - Validation
+    # The event display, cmsShow: ROOT's GUI, Eve and OpenGL, and libsigc++.
+    # Only where the build has OpenGL (Linux); elsewhere gen/prepare leaves
+    # the packages their python.
+    Fireworks:
+        whitelist:
+          - Calo
+          - Candidates
+          - Core
+          - Electrons
+          - Eve
+          - FWInterface
+          - GenParticle
+          - Geometry
+          - MTD
+          - Macros
+          - Muons
+          - ParticleFlow
+          - SimData
+          - TableWidget
+          - Tracks
+          - Vertices
     FWCore:
         whitelist:
           - AbstractServices
@@ -773,6 +804,9 @@ subsystems:
           - GenExtensions
           - GenFilters
           - GenHDF5Interface
+          # Herwig 7, where the build has it (Linux; elsewhere gen/prepare
+          # leaves the generator fragments)
+          - Herwig7Interface
     Geometry:
         whitelist:
           - CMSCommonData

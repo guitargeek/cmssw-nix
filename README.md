@@ -1,7 +1,7 @@
 # CMSSW on nix
 
-A nix flake that packages most of CMSSW — 1,339 of the 1,380 packages of
-its development head (`master`, the 20_1_X cycle), and 494 of the 1,255 of the Run-2
+A nix flake that packages most of CMSSW — 1,360 of the 1,380 packages of
+its development head (`master`, the 20_1_X cycle; 1,339 on macOS, which is without the event display, the Millepede alignment and Herwig 7), and 494 of the 1,255 of the Run-2
 ultra-legacy release `CMSSW_10_6_30` — built with CMake instead of scram, so that people outside the CMS collaboration can run the CMS
 **event-processing workflow end to end** on their own machine: event
 generation with Pythia 8, detector simulation with Geant4 through the real
@@ -137,7 +137,9 @@ of the NanoAOD with every generated muon reconstructed.
 * **Simulation and generation** — Geant4 with `SimG4Core`/`SimG4CMS`, and
   Pythia 8 with `GeneratorInterface`: the 8.240 CMS fork for 10_6, and
   8.317 for 20_1, the version CMS builds it with; on 20_1 also Tauola++
-  (with TauSpinner) and Rivet. On 20_1 on Linux, with the Fortran sources
+  (with TauSpinner) and Rivet, and on Linux Herwig 7 on ThePEG (nixpkgs'
+  7.3.0 on 2.3.0, built on a HepMC 3 without its ROOT I/O; not on macOS,
+  where nixpkgs has neither). On 20_1 on Linux, with the Fortran sources
   compiled, also Pythia 6.4.26 and the generators that are Fortran behind
   CMSSW's interface or built on Pythia 6: AMPT, Hijing, EPOS and QGSJet
   (`ReggeGribovPartonMC`, whose tables come with the standard sequences'
@@ -150,9 +152,26 @@ of the NanoAOD with every generated muon reconstructed.
   have it, `cmsExternalGenerator`. Not the EvtGen and Photos decay
   plugins, and not HYDJET 1, whose release is not downloadable outside
   CERN.
+* **The event display** — on 20_1 on Linux, `cmsShow` (Fireworks: ROOT's
+  GUI, Eve and OpenGL on X11), which draws the tracks, hits and calorimeter
+  deposits of an event file in the detector, and with it ECAL's
+  correlated-noise analysis, which needs ROOT's GUI too. It reads the
+  detector from a geometry file in a format of its own, which the same
+  release writes (`Fireworks/Geometry`);
+  [examples/MuonGunDigi](examples/MuonGunDigi/python/muon_gun_display_cfg.py)
+  does that for the muon gun's events and has `cmsShow` draw them without a
+  screen. Two things it does upstream it does not do here: tell a server
+  at UCSD the release and the operating system at every start, and send a
+  crash report there. Not on macOS, where ROOT's graphics are Cocoa's and
+  the display was not tried.
 * **The rest** — on 20_1, every other package the externals allow: the
   calibration and alignment workflows (`Calibration`, `CalibTracker`,
-  `Alignment`), the conditions tools (`CondTools`), the test-beam and
+  `Alignment`; on Linux with the Millepede alignment, which refits the
+  tracks with General Broken Lines and writes the records that `pede`
+  fits, as [examples/MuonGunDigi](examples/MuonGunDigi/python/muon_gun_millepede_cfg.py)
+  does for the muon gun's - with [pkgs/mille.nix](pkgs/mille.nix) and
+  [pkgs/gbl.nix](pkgs/gbl.nix); `pede` itself is not packaged), the
+  conditions tools (`CondTools`), the test-beam and
   forward-proton packages, the framework's test modules, the RNTuple I/O
   of `FWIO`, the analysis packages (`TopQuarkAnalysis`,
   `PhysicsTools/Heppy`), the FFTJet jet producers, the MPI accelerator,
@@ -162,12 +181,10 @@ of the NanoAOD with every generated muon reconstructed.
   formats moved to versioned namespaces, cms-sw/cmssw#50968), and the
   profilers of `PerfTools` (Perfetto, Callgrind, the allocation monitors,
   jemalloc's heap profiles). The dCache adaptor, Callgrind and the
-  allocation monitors are Linux-only. Not built at all are the 41 packages
-  that need externals the flake does not have: the event display
-  (Fireworks: ROOT's GUI and OpenGL) and ECAL's correlated-noise analysis
-  (ROOT's GUI), the online databases (Oracle, and the tracker's online
-  configuration database), the generators HYDJET 1, Herwig 7, Sherpa and
-  CepGen, PyTorch, TensorFlow's AOT runtime, Millepede, the simulation
+  allocation monitors are Linux-only. Not built at all are the 20 packages
+  that need externals the flake does not have: the online databases
+  (Oracle, and the tracker's online configuration database), the generators HYDJET 1, Sherpa and
+  CepGen, PyTorch, TensorFlow's AOT runtime, the simulation
   linked into one library against a static Geant4
   (`BigProducts/Simulation`), and the static analyzer of CMSSW's own code.
 

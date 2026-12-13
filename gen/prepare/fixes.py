@@ -125,3 +125,43 @@ if os.path.exists(path):
         "  m_manager->setUseAcceptParam(useBtiAcceptParam);  // CB Are these needed here???\n",
         "  m_manager->setUseAcceptParam(useBtiAcceptParam);  // CB Are these needed here???\n"
         "  m_manager->setCCBConfigValidity(true);\n", 1))
+
+# --- the event display's geometry dump, without a side effect on ROOT (20_1)
+# DumpFWRecoGeometry writes its geometry tree after tree->SetBranchStyle(0).
+# TTree::SetBranchStyle is static: from then on every tree of the process is
+# made in the style from before ROOT 3, in which a branch of an object needs
+# the class to be a TObject. The dump's own branches are leaf lists, which
+# the style does not concern; but a PoolOutputModule in the same job fails
+# when it comes to create its metadata tree ("The requested class
+# ('edm::FileFormatVersion') does not inherit from TObject"). Upstream is
+# affected: its geometry dump jobs happen to have no output module.
+path = "cmssw/Fireworks/Geometry/plugins/DumpFWRecoGeometry.cc"
+if os.path.exists(path) and release_cycle >= (11, 0):
+    edit(path, lambda src: src.replace("  tree->SetBranchStyle(0);\n", ""))
+
+# --- the event display, given a collection of a type it has no class for (20_1)
+# A cmsShow configuration lists its collections by C++ type, and
+# FWEventItemsManager::setFrom hands TClass::GetClass of the name on as it
+# comes: without a dictionary for the name, that is a null pointer, or a
+# class without type information, and cmsShow crashes on it while it starts.
+# Such an item is left out instead, and named. It is the case of every
+# configuration written before the data formats moved into versioned
+# namespaces (std::vector<reco::Track> is std::vector<reco::io_v1::Track>
+# now, and ROOT knows the alias of no class): the ones Fireworks ships are
+# renamed where the release is installed (gen/fwc_versioned_types.py), one
+# that a user kept is not. The unchecked pointer is upstream's; whether a
+# scram build finds a class for the old names was not tried.
+path = "cmssw/Fireworks/Core/src/FWEventItemsManager.cc"
+if os.path.exists(path) and release_cycle >= (11, 0):
+    edit(path, lambda src: src.replace(
+        "    FWPhysicsObjectDesc desc(name,\n"
+        "                             TClass::GetClass(type.c_str()),\n",
+        "    TClass* itemClass = TClass::GetClass(type.c_str());\n"
+        "    if (itemClass == nullptr || itemClass->GetTypeInfo() == nullptr) {\n"
+        "      fwLog(fwlog::kError) << \"Collection '\" << name << \"' of the configuration is left out: no dictionary for its type, \"\n"
+        "                           << type << std::endl;\n"
+        "      delete proxyConfig;\n"
+        "      continue;\n"
+        "    }\n"
+        "    FWPhysicsObjectDesc desc(name,\n"
+        "                             itemClass,\n"))

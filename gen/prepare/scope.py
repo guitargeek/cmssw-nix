@@ -253,11 +253,14 @@ for root, dirs, files in os.walk("cmssw/Geometry"):
     if "BuildFile.xml" in files and root.endswith("plugins"):
         # only the Fireworks geometry-validation plugins: the DD4hep code
         # paths are pruned by name/flag below, and where dd4hep is available
-        # (20_1) the regular ES-producer stanzas that use it must be kept
-        edit(os.path.join(root, "BuildFile.xml"), required=False, editor=lambda xml: re.sub(
-            r'<library[^>]*>(?:(?!</library>).)*name="Fireworks/Core"'
-            r'(?:(?!</library>).)*</library>\n?',
-            "", xml, flags=re.DOTALL))
+        # (20_1) the regular ES-producer stanzas that use it must be kept.
+        # (A build with the event display has Fireworks/Core, and keeps
+        # them.)
+        if not with_event_display:
+            edit(os.path.join(root, "BuildFile.xml"), required=False, editor=lambda xml: re.sub(
+                r'<library[^>]*>(?:(?!</library>).)*name="Fireworks/Core"'
+                r'(?:(?!</library>).)*</library>\n?',
+                "", xml, flags=re.DOTALL))
         # ... and the DD4hep test plugins, which use the DDCMS classes
         # without declaring the dependency
         edit(os.path.join(root, "BuildFile.xml"), required=False, editor=lambda xml: re.sub(
@@ -321,10 +324,12 @@ if os.path.isdir(path) and not with_tensorflow:
     edit(path + "/BuildFile.xml", required=release_cycle >= (11, 0), editor=lambda xml: re.sub(
         r'<use\s+name="PhysicsTools/TensorFlow"\s*/>\n?', "", xml))
 
-# The two-body-decay constrained-refit producers are alignment tools that
-# would pull in the Alignment subsystem.
+# The two-body-decay constrained-refit producers are alignment tools, on the
+# reference trajectories of the Millepede alignment
+# (Alignment/ReferenceTrajectories: Mille and General Broken Lines). They
+# stay in a build with those two externals.
 path = "cmssw/RecoTracker/TrackProducer/plugins"
-if os.path.isdir(path):
+if os.path.isdir(path) and not with_millepede:
     for f in glob.glob(path + "/TwoBodyDecay*"):
         os.remove(f)
     edit(path + "/BuildFile.xml", lambda xml: re.sub(
@@ -958,6 +963,52 @@ if not with_external("glibc"):
         python_only("PerfTools/" + pkg)
 if not with_external("dcap"):
     python_only("FWStorage/DCacheAdaptor")
+# The Millepede alignment (20_1): the algorithm, and the reference
+# trajectories it and the two-body-decay refit (above) are built on.
+if release_cycle >= (11, 0) and not with_millepede:
+    python_only("Alignment/MillePedeAlignmentAlgorithm")
+    python_only("Alignment/ReferenceTrajectories")
+# Herwig 7 (20_1): the generator fragments stay
+if release_cycle >= (11, 0) and not with_external("herwig7"):
+    python_only("GeneratorInterface/Herwig7Interface")
+# The event display (20_1; 10_6 builds none of it). Fireworks (cmsShow) and
+# ECAL's correlated-noise analysis draw windows, with ROOT's GUI, Eve and
+# OpenGL libraries: in a build with OpenGL (--with-libGLU), which defines
+# those tools (gen/CMakeLists.txt). Without it the packages keep their python
+# and data, and the muon geometry builders lose the validation plugins that
+# link Fireworks/Core (above).
+if release_cycle >= (11, 0):
+    if with_event_display:
+        # cmsShow, the script, starts cmsShow.exe from next to itself. It
+        # takes a tree without scram's .SCRAM directory for the standalone
+        # tarball of the event display, and then points CMSSW_BASE, ROOTSYS
+        # and the library path into that: this release area has no .SCRAM
+        # either, and its environment is set.
+        # After a crash it sends the report (the output, uname and glxinfo)
+        # to a server of the Fireworks developers, by UDP and without asking.
+        # Not from this build, whose externals are not theirs: the report
+        # stays where the script says it is, and the sender is not built.
+        def in_this_release(src):
+            src = src.replace("if [ ! -d $SHELLDIR/../../.SCRAM ] ; then", "if false ; then")
+            return src.replace('   "$SHELLDIR/cmsShowSendReport"  ${creport}\n', "")
+        edit("cmssw/Fireworks/Core/scripts/cmsShow", in_this_release)
+        edit("cmssw/Fireworks/Core/bin/BuildFile.xml", lambda xml: re.sub(
+            r'<bin\s+name="cmsShowSendReport".*?</bin>\n', "", xml, flags=re.DOTALL))
+        os.remove("cmssw/Fireworks/Core/bin/cmsShowSendReport.cc")
+        # Likewise the release's name and the operating system, which the
+        # display sends to the same server every time it starts.
+        edit("cmssw/Fireworks/Core/src/CmsShowMainBase.cc", lambda src: src.replace(
+            "    m_playDelay(3.f) {\n  sendVersionInfo();\n}", "    m_playDelay(3.f) {}"))
+    else:
+        for pkg in sorted(os.listdir("cmssw/Fireworks")):
+            # (python_only goes by the library's BuildFile, which the
+            # packages of plugins alone do not have)
+            for d in ("src", "plugins", "test", "bin"):
+                shutil.rmtree(f"cmssw/Fireworks/{pkg}/{d}", ignore_errors=True)
+            if os.path.exists(f"cmssw/Fireworks/{pkg}/BuildFile.xml"):
+                os.remove(f"cmssw/Fireworks/{pkg}/BuildFile.xml")
+        python_only("CalibCalorimetry/EcalCorrelatedNoiseAnalysisAlgos")
+        python_only("CalibCalorimetry/EcalCorrelatedNoiseAnalysisModules")
 # The legacy CSC track finder (20_1): L1Trigger/L1TMuon/python/simDigis_cff.py,
 # where the Stage-2 muon emulators are defined, imports its cfis for the
 # pre-2016 trigger. The library needs the CSCTrackFinderEmulation external,

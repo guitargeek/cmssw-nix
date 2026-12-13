@@ -8,7 +8,7 @@ when the build has the TensorFlow C++ API (pkgs/tensorflow-cc.nix) and
 --with-tauolapp when it has Tauola++ (pkgs/tauolapp.nix): their users are then
 kept rather than pruned. Likewise --with-<name> for the other externals
 pkgs/cmssw.nix passes on (dcap, hector, mpi, valgrind, pythia6, pyquen,
-hydjet2), --with-fortran when the build has a Fortran compiler,
+hydjet2, libGLU, mille, gbl, herwig7), --with-fortran when the build has a Fortran compiler,
 --with-boost-python when it has Boost.Python, and --with-glibc when the C
 library is glibc.
 
@@ -42,6 +42,10 @@ def with_external(name):
 
 
 with_fortran = with_external("fortran")
+# OpenGL, and with it the tools of ROOT's GUI libraries: the event display
+with_event_display = with_external("libGLU")
+# Mille and General Broken Lines: the Millepede alignment
+with_millepede = with_external("mille") and with_external("gbl")
 
 
 def edit(path, editor, required=True):

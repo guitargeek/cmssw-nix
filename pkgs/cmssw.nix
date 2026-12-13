@@ -142,12 +142,20 @@ let
     { name = "curl"; flag = "CURL"; }
     # header-only, scram tool "json": FWCore/Services' DumpDependencyGraph
     { name = "nlohmann_json"; flag = null; }
-    # event generation; libsigc++ for 10_6's LHEInterface signals, HighFive
-    # for the 20_1 LHE HDF5 reader
+    # event generation; libsigc++ for 10_6's LHEInterface signals (and the
+    # signals of the 20_1 event display), HighFive for the 20_1 LHE HDF5
+    # reader
     { name = "pythia8"; flag = "PYTHIA8"; }
     { name = "lhapdf"; flag = "LHAPDF"; }
     { name = "libsigcxx"; flag = "SIGCPP"; }
     { name = "highfive"; flag = "HIGHFIVE"; }
+    # OpenGL (GLU brings libGL along): with it the build has the tools of
+    # ROOT's GUI, OpenGL and Eve libraries, and so the event display
+    # (Fireworks: cmsShow) and what else draws windows. Pruned without it.
+    # libpng and libjpeg are for the images the display saves.
+    { name = "libGLU"; flag = "OPENGL"; }
+    { name = "libpng"; flag = null; }
+    { name = "libjpeg"; flag = null; }
     # remote storage: FWStorage's XRootD, davix and dCache adaptors
     { name = "xrootd"; flag = "XROOTD"; }
     { name = "davix"; flag = "DAVIX"; }
@@ -167,6 +175,13 @@ let
     { name = "pythia6"; flag = "PYTHIA6"; }
     { name = "pyquen"; flag = "PYQUEN"; }
     { name = "hydjet2"; flag = "HYDJET2"; }
+    # the Millepede alignment: the writer of Millepede II's binary files and
+    # the General Broken Lines refit of its reference trajectories
+    { name = "mille"; flag = "MILLE"; }
+    { name = "gbl"; flag = "GBL"; }
+    # Herwig 7, on ThePEG
+    { name = "thepeg"; flag = "THEPEG"; }
+    { name = "herwig7"; flag = "HERWIG7"; }
   ];
 
   presentExternals = map (e: {
@@ -183,16 +198,20 @@ let
     + lib.optionalString (externals ? tauolapp) " --with-tauolapp"
     # the externals whose users gen/prepare prunes when the build has none
     + lib.concatMapStrings (n: lib.optionalString (externals ? ${n}) " --with-${n}")
-        [ "dcap" "hector" "mpi" "valgrind" "pythia6" "pyquen" "hydjet2" ]
+        [ "dcap" "hector" "mpi" "valgrind" "pythia6" "pyquen" "hydjet2" "libGLU" "mille" "gbl" "herwig7" ]
     + lib.optionalString (fortran != null) " --with-fortran"
     + lib.optionalString (boost-python != null) " --with-boost-python"
     # the C library: PerfTools' allocation monitors replace glibc's malloc
     + lib.optionalString stdenv.hostPlatform.isGnu " --with-glibc";
+  # the packages whose scripts/ go into bin/
+  scriptPackages = "FWCore/PythonUtilities Configuration/Applications"
+    + lib.optionalString (externals ? libGLU) " Fireworks/Core";
   tensorflow-cc = external "tensorflow-cc";
   tauolapp = external "tauolapp";
   protobuf = external "protobuf";
   dd4hep = external "dd4hep";
   utm = external "utm";
+  herwig7 = external "herwig7";
 in
 assert lib.all (n: lib.any (e: e.name == n) optionalExternals) (lib.attrNames externals);
 # The build of a release, without the cms-data it reads: pkgs/cmssw-release.nix
@@ -343,6 +362,16 @@ stdenv.mkDerivation {
       fi
     done
 
+    ${lib.optionalString (externals ? libGLU) ''
+      # The event display's configurations (reco.fwc and the others, of
+      # which cmsShow picks one by itself) list the collections to draw by
+      # the types the data formats had before they moved into versioned
+      # namespaces, for which ROOT finds no class, and the muon detectors'
+      # by a container nothing produces any more: name them as the
+      # dictionaries installed above do.
+      python3 ${../gen/fwc_versioned_types.py} $out/lib $out/src/Fireworks/*/macros/*.fwc
+    ''}
+
     # externals' data that CMSSW finds by edm::FileInPath, which scram's
     # tools put on CMSSW_SEARCH_PATH and which here is in the release area
     # (a directory link: FileInPath refuses a file that is a link)
@@ -423,8 +452,9 @@ stdenv.mkDerivation {
     done
     touch $out/python/__init__.py
 
-    # Useful scripts (edmDumpEventContent etc., and cmsDriver.py)
-    for d in FWCore/PythonUtilities Configuration/Applications; do
+    # Useful scripts (edmDumpEventContent etc., and cmsDriver.py; cmsShow,
+    # which starts the event display's cmsShow.exe)
+    for d in ${scriptPackages}; do
       [ -d $out/src/$d/scripts ] || continue
       for f in $out/src/$d/scripts/*; do
         # (the sources do not carry the executable bit; scram sets it)
@@ -507,6 +537,11 @@ stdenv.mkDerivation {
       # utm validates L1 menus (L1TUtmTriggerMenuESProducer) against its
       # XML schemas, which it finds through this variable only
       echo "export UTM_XSD_DIR=${utm}/share/utm/xsd" >> $out/nix-support/setup-hook
+    '')}${lib.optionalString (herwig7 != null) ("
+" + ''
+      # Herwig's repository of defaults and its input snippets: the
+      # generator fragments name them by this variable, as scram sets it
+      echo "export HERWIGPATH=${herwig7}/share/Herwig" >> $out/nix-support/setup-hook
     '')}
 
     runHook postInstall
@@ -516,7 +551,7 @@ stdenv.mkDerivation {
   # bare python3 interpreter; the scripts (edmDumpEventContent & friends)
   # need the environment with six/future on the path instead.
   postFixup = ''
-    for d in FWCore/PythonUtilities Configuration/Applications; do
+    for d in ${scriptPackages}; do
       [ -d $out/src/$d/scripts ] || continue
       for f in $out/src/$d/scripts/*; do
         if [ -f "$f" ] && head -1 "$f" | grep -q python; then

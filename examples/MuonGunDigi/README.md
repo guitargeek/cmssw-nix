@@ -32,11 +32,14 @@ jobs that each measure something with a known right answer:
 | `muon_gun_dqm_cfg.py` | tracker DQM | the shifter's histograms: strip charge 131 / 197 ADC (TIB / TOB) |
 | `muon_gun_hlt_cfg.py` | HLT | HLT_Mu20 from the packed raw data: 14/15 muons above 25 GeV, 0.1% momentum |
 | `muon_gun_fastsim_cfg.py` | FastSim + tracking | the same gun without Geant4: 180/200 muons tracked, 0.65% momentum |
+| `muon_gun_display_cfg.py` | event display | `cmsShow` draws the muons in the detector: 3 events in 4 views, without a screen |
+| `muon_gun_millepede_cfg.py` | alignment | the tracks as Millepede's records: 444 hits on 333 modules, residuals 18 um |
 
 The first seven jobs run in both releases, the raw data, L1 trigger,
 validation, DQM and HLT jobs in 20_1 only (the 10_6 configuration does not
 build the packers, the emulators, the validation, the DQM modules and the
-HLT). The measured numbers in the table
+HLT), and the event display draws and the alignment job writes its records
+in 20_1 on Linux only. The measured numbers in the table
 are the 10_6 ones; the calorimeter job is the
 one where 20_1 differs enough to be worth stating, because the two releases
 simulate with different Geant4 versions (10.4 and 11.4) — see the bounds in
@@ -719,6 +722,131 @@ link to it.
 `gen/prepare` sets the flag where the index is set; CMSSW master
 is unchanged.
 
+## The event display: the same muons, looked at
+
+Every job above ends in a number. `python/muon_gun_display_cfg.py` ends in
+a picture: it writes what `cmsShow`, CMS's event display (Fireworks), needs
+to draw the muons in the detector.
+
+```
+muon_gun_digi.root -> muon reconstruction -> muon_gun_display.root     the standalone muon tracks, with the
+                      (the muon job's)                                 DT hits and segments they were fitted to
+                   -> FWRecoGeometry      -> cmsRecoGeom-muongun.root  30,294 tracker modules and muon chambers,
+                      (Fireworks/Geometry)                             each with its shape and its place
+```
+
+`cmsShow` does not read the detector description the reconstruction uses
+but a geometry file of its own format, one entry per detector element,
+which the release that reconstructed the events writes. CMS distributes
+such files for its production geometries (`cmsGeom2026.root` and the
+like, which `cmsShow` looks for when it is given none); this one is the
+2018 detector the digis were made in, unaligned.
+
+```bash
+cmsShow -g cmsRecoGeom-muongun.root -c muon_gun_display.fwc muon_gun_display.root
+```
+
+opens the display on the events: the four muons of an event as tracks
+from the beam spot to the edge of the tracker, and further out the
+segments reconstructed in the DT chambers they crossed, in a 3D view, the
+two projections (rho-phi and rho-z) and the calorimeter's lego plot, which
+stays empty here.
+`muon_gun_display.fwc` is the release's configuration for RECO files with
+the standalone muons as its tracks - the tracker's, `generalTracks`, are
+not in this file - and the check writes it.
+
+`cmsShow` has no batch mode, but it can save every view of every event it
+draws and step through a file by itself, so
+`python/muon_gun_display_cfg_check.py` runs it that way on a virtual X
+server (`xvfb-run`) with Mesa's software OpenGL, which is what `nix flake
+check` provides in its sandbox, and looks at the pictures in
+`muon_gun_display_views/`: that there are four views of each of three
+events, that none is blank, and that the two projections differ from one
+event to the next - which they only do if the event is in them, the
+detector being the same in all - the rho-phi one also away from its
+middle, where the tracks are, which is the segments. Run by hand, the check uses `xvfb-run` if
+it is on `PATH` and the session's screen (`DISPLAY`) otherwise, where the
+window appears for the half minute it takes; with neither it says so and
+stops after the files.
+
+The display is built in 20_1 on Linux only (ROOT's GUI and OpenGL on X11);
+in any other release the job writes the events and says that it stops
+there. Three things had to be changed in the release for it to work, the
+first two of which are upstream's bugs (below):
+
+* the geometry dump switched ROOT's trees to the old branch style for the
+  whole process, which the output module of the same job did not survive;
+* the configurations `cmsShow` ships name the collections by the types
+  they had before the data formats moved into versioned namespaces
+  (`std::vector<reco::Track>` is `std::vector<reco::io_v1::Track>` now),
+  and `cmsShow` crashed while starting on the first of them; and the muon
+  detectors' hits and segments by a container they are not kept in any
+  more (an `edm::RangeMap`, where the modules produce an
+  `edm::IdToHitRange`), so that none of them would be drawn. The flake
+  renames both where it installs the release
+  ([gen/fwc_versioned_types.py](../../gen/fwc_versioned_types.py)), and
+  `cmsShow` now leaves out, and names, a collection of a type it has no
+  dictionary for - as it will meet in a configuration a user saved with
+  an older release;
+* `cmsShow` told a server at UCSD the release and the operating system at
+  every start, and sent a report there after a crash, without asking. It
+  does neither here.
+
+## The alignment: the same tracks, as Millepede's records
+
+The tracker's 17,000 modules are not where the drawings put them, and CMS
+finds out where they are from the tracks: Millepede II fits the positions
+and orientations of all modules at once, to millions of tracks, as one
+linear least-squares problem. It does so in two steps. In the first,
+*mille*, every track is fitted again and every hit is written down as what
+the big fit needs of it - the residual, its uncertainty, and the
+derivatives with respect to the track's own parameters and to the
+alignment parameters of the module it is on. In the second, a program of
+its own, `pede`, reads the records of all jobs and solves for the
+alignment parameters.
+
+`python/muon_gun_millepede_cfg.py` is the first step for the muons of the
+gun: the tracking job with CMS's alignment producer behind its track fit,
+
+```
+generalTracks -> AlignmentProducerAsAnalyzer        -> muon_gun_mille.dat        one record per track
+(trajectories)   MillePedeAlignmentAlgorithm, mille    muon_gun_mille_tree.root  the 17,004 alignables,
+                 refit: General Broken Lines                                     their positions and labels
+```
+
+with every module to be aligned as a rigid body. The refit is General
+Broken Lines: the multiple scattering in the material enters as kinks of
+the track at the layers, each a measurement of its own, of zero with the
+expected scattering angle as its uncertainty.
+`python/muon_gun_millepede_cfg_check.py` reads the binary file back,
+record by record:
+
+```
+19 tracks, 444 hit measurements on 333 modules (22 to 26 per track), 656 scatterers
+residuals: median 18 um, median |residual| / uncertainty = 0.76
+```
+
+Twenty-two measurements are a muon's four pixel hits, which measure two
+coordinates each, and its ten strip layers, four of them double. There is
+nothing to align - the detector is simulated and reconstructed in its
+ideal position, and twenty muons would not align it - but the residuals
+say that the refit goes through the hits with the uncertainties it claims:
+for Gaussian residuals the median of |residual| / uncertainty is 0.67.
+
+The algorithm needs two libraries of the Millepede project at DESY, Mille
+(the records) and General Broken Lines, which the flake builds for 20_1 on
+Linux ([pkgs/mille.nix](../../pkgs/mille.nix),
+[pkgs/gbl.nix](../../pkgs/gbl.nix)); in any other release the job is the
+tracking job, and says so. `pede` is not part of the flake.
+
+Two things in the configuration are there because the release needs them,
+not the physics. Importing the alignment producer's configuration switches
+the DT geometry of the job to the conditions database: the file imports
+the muon geometries' database flavour, which is not a copy but the one
+`DTGeometryESModule` object Python has, with `fromDDD` set to false. And
+without `enableAlignableUpdates` the producer never initialises its
+algorithm, which then dereferences a null pointer on the first track.
+
 ## The release validation: the same tracks, judged the standard way
 
 `python/muon_gun_tracks_cfg.py` measures the tracks with an analyzer
@@ -896,10 +1024,11 @@ module with CMS's own builder (`SiPixelCondObjForHLTBuilder`), and the HLT
 job sets the conversion to electrons so that it gives back the digitiser's
 135 electrons per ADC count.
 
-## Two upstream bugs found on the way
+## Four upstream bugs found on the way
 
-Neither is reachable from a production job, because both live on the
-no-database path this flake is necessarily on.
+The first two are not reachable from a production job, because both live
+on the no-database path this flake is necessarily on; the other two are
+the event display's.
 
 * **`SiStripPedestalsFakeESSource_cfi` cannot configure its own ES source.**
   The cfi sets `PedestalsValue`; the C++ reads `PedestalValue`
@@ -913,6 +1042,23 @@ no-database path this flake is necessarily on.
   `APVSaturationFromHIP` is set, and it defaults to false. Pointed at a file
   that does ship. This is the third data file in this flake with that shape;
   see the HF and Castor shower libraries in [MuonGunSim](../MuonGunSim).
+* **`DumpFWRecoGeometry` breaks every output module of its job.** It calls
+  `tree->SetBranchStyle(0)` on the tree it writes, but
+  `TTree::SetBranchStyle` is static: it sets the style of every tree made
+  afterwards in the process, and `PoolOutputModule` then fails on its
+  first non-`TObject` branch ("The requested class
+  ('edm::FileFormatVersion') does not inherit from TObject"). Upstream's
+  own configurations dump the geometry in a job without output, which is
+  why it does not show. `gen/prepare` removes the call; the file
+  `cmsShow` reads is the same without it.
+* **`cmsShow` dereferences a null `TClass` for a collection type without
+  a dictionary.** `FWEventItemsManager::setFrom` passes
+  `TClass::GetClass(type)` on unchecked, and the accessor factory crashes
+  on it. Since the versioned namespaces, that is every collection of
+  every `.fwc` file in `Fireworks/Core/macros` in this build, the default
+  ones included, so `cmsShow` did not start at all. (Whether a scram
+  build resolves the old names some other way was not checked; the
+  unchecked pointer is in upstream's code either way.)
 
 ## Building and running
 
@@ -943,4 +1089,8 @@ cmsRun python/muon_gun_validation_cfg.py   # 20_1 only
 cmsRun python/muon_gun_dqm_cfg.py          # 20_1 only
 cmsRun python/muon_gun_hlt_cfg.py          # 20_1 only
 cmsRun python/muon_gun_fastsim_cfg.py      # 20_1 only
+cmsRun python/muon_gun_display_cfg.py      # 20_1 only; the geometry file on Linux only
+python3 python/muon_gun_display_cfg_check.py   # draws if there is an X server
+cmsRun python/muon_gun_millepede_cfg.py    # 20_1 only; the records on Linux only
+python3 python/muon_gun_millepede_cfg_check.py
 ```
