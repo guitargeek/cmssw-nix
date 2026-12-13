@@ -139,6 +139,23 @@ if os.path.exists(path):
             "\t\ttypedef __gnu_cxx::stdio_filebuf<char>\t__filebuf_type;\n#endif")
     edit(path, stdio_filebuf_for_libcxx)
 
+# The same default constructor in Alignment/Geners, the archive library the
+# FFTJet jet corrections are stored with: its two string streams derive from
+# std::basic_iostream<char> and name no base constructor, which only
+# libstdc++'s protected default one lets compile. They attach their buffer
+# member in the constructor body (init), so the base gets none: nullptr, as
+# the stand-in above does.
+for path, old, new in [
+    ("cmssw/Alignment/Geners/interface/CharBuffer.hh",
+     "inline CharBuffer() { this->init(&buf_); }",
+     "inline CharBuffer() : std::basic_iostream<char>(nullptr) { this->init(&buf_); }"),
+    ("cmssw/Alignment/Geners/src/CStringStream.cc",
+     "      : mode_(m),\n",
+     "      : std::basic_iostream<char>(nullptr),\n        mode_(m),\n"),
+]:
+    if os.path.exists(path):
+        edit(path, lambda src, old=old, new=new: src.replace(old, new))
+
 # --- UUID_STR_LEN outside util-linux (20_1) ---------------------------------
 # Guid.cc sizes its buffer with UUID_STR_LEN, which util-linux's libuuid
 # defines and the macOS <uuid/uuid.h> does not. It is the length of the
@@ -177,6 +194,8 @@ missing_includes = {
     # iterates a reco::TrackCollection with only TrackFwd.h in sight
     "cmssw/RecoTracker/FinalTrackSelectors/interface/TrackMVAClassifier.h":
         ['"DataFormats/TrackReco/interface/Track.h"'],
+    # std::numbers::pi (20_1)
+    "cmssw/L1Trigger/L1TTrackMatch/interface/DisplacedVertexProducer.h": ["<numbers>"],
 }
 # ... of which 20_1 includes these itself (the first eight since
 # cms-sw/cmssw#52413)
@@ -267,9 +286,10 @@ if os.path.exists(path):
     edit(path, extvect_on_apple_arm64)
 
 # --- HOST_NAME_MAX (all versions) -------------------------------------------
-# glibc's name for the hostname length limit; macOS has only the POSIX
-# minimum, _POSIX_HOST_NAME_MAX (255, which is also what glibc defines
-# HOST_NAME_MAX to be). The CondDB's user name helper has it in every
+# The hostname length limit, which POSIX lets <limits.h> leave out: glibc
+# defines it (64), macOS does not. There the POSIX minimum,
+# _POSIX_HOST_NAME_MAX (255), stands in, which is also the longest host
+# name macOS allows. The CondDB's user name helper has it in every
 # release; the others size their gethostname() buffers with it since 20_1
 # took hostnames over 32 characters.
 for path in ("cmssw/CondCore/CondDB/interface/Utils.h",
@@ -406,26 +426,30 @@ if os.path.exists(path) and release_cycle < (11, 0):
         return src.replace(include, include + '#include "CondFormats/Serialization/interface/InputMemoryBuffer.h"\n', 1)
     edit(path, deserialize_in_place)
 
-# --- iterators of map<K, V> and map<const K, V> (10_6) ----------------------
+# --- iterators of map<K, V> and map<const K, V> (all versions) --------------
 # libstdc++ gives std::map<K, V> and std::map<const K, V> one and the same
 # iterator type, so code can declare the one and initialise it from the
 # other; libc++ gives them different types. Let the declarations take the
-# type of what initialises them.
-for path, old, new in [
+# type of what initialises them. (The geometry dumpers are formatted
+# differently in 20_1; HeavyFlavorAnalysis/RecoDecay's header now declares
+# its maps with std::string keys while the source still walks them as const
+# string ones.)
+_spec_store_iterators = (r"std::map<DDsvalues_type, std::set<const DDPartSelection\*> >::const_iterator"
+                         r" mit\(\s*specStore\.begin\(\)\),\s*mend\(\s*specStore\.end\(\)\);")
+for path, old, new, eras in [
     ("cmssw/DetectorDescription/OfflineDBLoader/plugins/OutputDDToDDL.cc",
-     "std::map<DDsvalues_type, std::set<const DDPartSelection*> >::const_iterator mit( specStore.begin()), mend( specStore.end());",
-     "auto mit = specStore.begin(), mend = specStore.end();"),
+     _spec_store_iterators, "auto mit = specStore.begin(), mend = specStore.end();", "all"),
     ("cmssw/DetectorDescription/OfflineDBLoader/plugins/OutputMagneticFieldDDToDDL.cc",
-     "std::map<DDsvalues_type, std::set<const DDPartSelection*> >::const_iterator mit( specStore.begin()), mend( specStore.end());",
-     "auto mit = specStore.begin(), mend = specStore.end();"),
+     _spec_store_iterators, "auto mit = specStore.begin(), mend = specStore.end();", "all"),
     ("cmssw/FWCore/MessageService/src/MessageLogger.cc",
-     "std::map<const std::string, ELseverityLevel>::const_iterator it =",
-     "auto it ="),
+     re.escape("std::map<const std::string, ELseverityLevel>::const_iterator it ="), "auto it =", "10_6"),
+    ("cmssw/HeavyFlavorAnalysis/RecoDecay/src/BPHDecayMomentum.cc",
+     r"map<const string, (?:const reco::Candidate\*|BPHRecoConstCandPtr)>::const_iterator iter =",
+     "auto iter =", "20_1"),
 ]:
     if os.path.exists(path):
-        # (20_1 still has the MessageLogger one)
-        edit(path, required=release_cycle < (11, 0) or path.endswith("MessageLogger.cc"),
-             editor=lambda src, old=old, new=new: src.replace(old, new))
+        required = eras == "all" or (eras == "10_6") == (release_cycle < (11, 0))
+        edit(path, required=required, editor=lambda src, old=old, new=new: re.sub(old, new, src))
 
 # --- make_shared and noexcept(false) destructors (10_6) ---------------------
 # The 10_6 framework declares many EventSetup components' destructors
@@ -484,17 +508,35 @@ if os.path.exists(path):
                            + old + "\n#endif")
     edit(path, shufflevector_for_clang, required=release_cycle < (11, 0))
 
-# --- a non-const comparison operator (10_6) --------------------------------
-# NanoAOD's ScaleVarWeight declares operator< without const. libstdc++'s
-# std::sort happens never to compare through a const reference; libc++'s
-# does, and finds no usable operator. It compares two members and changes
-# neither. (20_1 has it const since cms-sw/cmssw#52413, along with the other
-# operator<s, CTPPSPixelLocalTrack's and the phase-2 pixel digis', that were
-# fixed here.)
-path = "cmssw/PhysicsTools/NanoAOD/plugins/GenWeightsTableProducer.cc"
-if os.path.exists(path) and release_cycle < (11, 0):
-    decl = "bool operator<(const ScaleVarWeight& other)"
-    edit(path, lambda src: src.replace(decl + " {", decl + " const {"))
+# --- non-const comparison operators (all versions) -------------------------
+# A member operator< declared without const. libstdc++'s std::sort and
+# list::sort happen never to compare through a const reference; libc++'s
+# do, and find no usable operator. Each compares two members and changes
+# neither. NanoAOD's ScaleVarWeight (10_6; 20_1 has it const since
+# cms-sw/cmssw#52413, along with the other operator<s, CTPPSPixelLocalTrack's
+# and the phase-2 pixel digis', that were fixed here), and in 20_1 the
+# results of the top quark kinematic fits (fully hadronic, semileptonic and
+# HitFit's), which they sort by chi2, and the ECAL test beam's hodoscope
+# tracks, which also take the other track by non-const reference.
+for path, old, new, eras in [
+    ("cmssw/PhysicsTools/NanoAOD/plugins/GenWeightsTableProducer.cc",
+     "bool operator<(const ScaleVarWeight& other) {",
+     "bool operator<(const ScaleVarWeight& other) const {", "10_6"),
+    ("cmssw/TopQuarkAnalysis/TopKinFitter/interface/TtFullHadKinFitter.h",
+     "bool operator<(const KinFitResult& rhs) {",
+     "bool operator<(const KinFitResult& rhs) const {", "20_1"),
+    ("cmssw/TopQuarkAnalysis/TopKinFitter/plugins/TtSemiLepKinFitProducer.cc",
+     "bool operator<(const KinFitResult& rhs) {",
+     "bool operator<(const KinFitResult& rhs) const {", "20_1"),
+    ("cmssw/TopQuarkAnalysis/TopHitFit/plugins/TtSemiLepHitFitProducer.cc",
+     "bool operator<(const FitResult& rhs) {",
+     "bool operator<(const FitResult& rhs) const {", "20_1"),
+    ("cmssw/RecoTBCalo/EcalTBHodoscopeReconstructor/interface/EcalTBHodoscopeRecInfoAlgo.h",
+     "bool operator<(BeamTrack& b2) {",
+     "bool operator<(const BeamTrack& b2) const {", "20_1"),
+]:
+    if os.path.exists(path) and (eras == "10_6") == (release_cycle < (11, 0)):
+        edit(path, lambda src, old=old, new=new: src.replace(old, new))
 
 # --- (re)setiosflags found by argument-dependent lookup only (all versions) -
 # A few files (TKinFitter, TopObjects' printParticle, ...) call setiosflags()
@@ -583,6 +625,28 @@ if os.path.exists(path):
         '  sysctlbyname("machdep.cpu.brand_string", result.data(), &len, NULL, 0);\n',
         '  sysctlbyname("machdep.cpu.brand_string", result.data(), &len, NULL, 0);\n'
         '  result.resize(len > 0 ? len - 1 : 0);\n', 1))
+
+# --- size_t and uint64_t, two types on macOS (20_1) -------------------------
+# MPICore's metadata builder declares addSerialized and addTrivialCopy with a
+# size_t size and defines them with a uint64_t one. On 64-bit Linux both are
+# unsigned long; on macOS uint64_t is unsigned long long, and the definitions
+# match no declaration. The declarations' size_t it is (the value is written
+# to the buffer as a uint64_t either way).
+path = "cmssw/HeterogeneousCore/MPICore/src/metadata.cc"
+if os.path.exists(path):
+    edit(path, lambda src: src.replace(
+        "ProductMetadataBuilder::addSerialized(uint64_t size)",
+        "ProductMetadataBuilder::addSerialized(size_t size)").replace(
+        "ProductMetadataBuilder::addTrivialCopy(const std::byte* buffer, uint64_t size)",
+        "ProductMetadataBuilder::addTrivialCopy(const std::byte* buffer, size_t size)"))
+
+# --- ulong, a glibc typedef (20_1) ------------------------------------------
+# <sys/types.h> on glibc defines ulong as unsigned long; macOS's does not.
+# (DQMFileSaverPB, the first user, has unsigned long upstream since
+# CMSSW_20_1_X_2026-12-11; the tracklet producer still declares one.)
+path = "cmssw/L1Trigger/TrackFindingTracklet/plugins/L1FPGATrackProducer.cc"
+if os.path.exists(path):
+    edit(path, lambda src: re.sub(r"\bulong\b", "unsigned long", src))
 
 # --- headers libstdc++ includes transitively and libc++ does not (10_6) -----
 # (20_1 includes these since cms-sw/cmssw#52413, and ScoutingMuonProperties-
