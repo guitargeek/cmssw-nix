@@ -84,6 +84,17 @@ process.ParabolicParametrizedMagneticFieldProducer = _parabolicField.clone(label
 # backend this build has, the CPU.
 process.load("Configuration.StandardSequences.Accelerators_cff")
 
+# The DQM store, as every HLT menu and every production job has it. Nothing
+# here books a histogram: it is here for the order it gives the process.
+# Services are made first, so the DQM library, and with it the release's own
+# protobuf and abseil, is loaded before the library of any module - before
+# TensorFlow, which the outside-in seeding's DNN runs on and which carries
+# a protobuf and an abseil of its own. In this order TensorFlow's libraries
+# once bound their calls to the release's copies, and the first network of
+# a job crashed (flake.nix has the story); without the store, in the other
+# order, nothing showed.
+process.load("DQMServices.Core.DQMStore_cfi")
+
 # --- raw data: the tracker as the detector reads it out ---------------------------
 # The standard packers (the DIGI2RAW step of a production), and the event
 # builder that assembles one FEDRawDataCollection out of them.

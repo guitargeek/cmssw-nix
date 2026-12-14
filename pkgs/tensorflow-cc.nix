@@ -100,6 +100,18 @@ stdenv.mkDerivation {
     #endif  // TENSORFLOW_CC_SAVED_MODEL_TAG_CONSTANTS_H_
     EOF
     sed -i 's/^    //' $out/include/tensorflow-cc/tensorflow/cc/saved_model/tag_constants.h
+  '' + lib.optionalString stdenv.hostPlatform.isLinux ''
+
+    # The libraries carry a protobuf and an abseil, and the release has its
+    # own of both. On ELF it is the symbol version of these libraries'
+    # symbols, "tensorflow", that keeps their references to protobuf from
+    # binding to the release's copy, which has a version of its own
+    # (flake.nix): a reference without a version would bind to either.
+    for l in libtensorflow_cc libtensorflow_framework; do
+      readelf -V $out/lib/$l.so | grep -q 'Name: tensorflow$' \
+        || { echo "$l.so: its symbols do not have the version \"tensorflow\"" >&2; exit 1; }
+    done
+  '' + ''
     runHook postInstall
   '';
 

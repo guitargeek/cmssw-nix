@@ -191,9 +191,11 @@ of the NanoAOD with every generated muon reconstructed.
 Machine learning: on 20_1 the TensorFlow C++ API (from nixpkgs' binary
 wheel, [pkgs/tensorflow-cc.nix](pkgs/tensorflow-cc.nix)), ONNX Runtime and
 XGBoost, so the reconstruction's networks (the tracking DNNs, mkFit,
-DeepCore, DeepTau, DeepMET, DeepSC) are built. One protobuf runs in the
-process, TensorFlow's 6.31.1, which ONNX Runtime and the release are built
-against too ([flake.nix](flake.nix)). Deliberately out: the Triton
+DeepCore, DeepTau, DeepMET, DeepSC) are built. TensorFlow's libraries
+carry a protobuf and an abseil of their own; the release's (for DQM's files
+and ONNX Runtime, protobuf 6.31.1 like TensorFlow's) are kept apart from
+them, by a symbol version and a namespace of their own
+([flake.nix](flake.nix)). Deliberately out: the Triton
 inference client (SONIC) and PyTorch, whose consumers are pruned at
 prepare time and fail loudly if configured. Where configuration
 code imports the cfi of such a module anyway (to swap it in under a process

@@ -574,34 +574,62 @@
             wheel = pkgs.python313Packages.tensorflow-bin;
           };
 
-          # One protobuf in the process, TensorFlow's: its libraries carry
-          # protobuf 6.31.1 (the release's version too) on abseil 20260526,
-          # and export protobuf's inline code as weak definitions, which
-          # dyld coalesces with those of any other protobuf loaded - with
-          # nixpkgs' 6.36 next to it, loading both crashes in the static
-          # initializers. Same version and abseil, and the coalescing is
-          # harmless. onnxruntime links protobuf too (its protoc is a build
-          # tool of its own, and it builds its own abseil from the source).
+          # Two protobufs and two abseils in the process, kept apart.
+          # TensorFlow's libraries carry protobuf 6.31.1 and abseil 20260526
+          # and export both; the release needs a protobuf of its own (DQM's
+          # file format, ONNX Runtime). They are the same sources, but
+          # compiled apart - clang and C++17 there, gcc and C++20 here - and
+          # they must not finish each other's calls.
           #
-          # Harmless for everything but the hooks of abseil's per-thread
-          # semaphore (AbslInternalPerThreadSem{Init,Post,Poke,Wait}): C
-          # functions, outside the versioned namespace that keeps the two
-          # abseils' C++ apart, and defined weak, so dyld binds TensorFlow's
-          # calls to this copy's. Wait() blocks on the waiting thread's
-          # identity in this copy's thread-local storage, while TensorFlow's
-          # Mutex::unlock posts the one in its own: the wakeup is lost, and
-          # a job running TensorFlow models on several threads (DeepMET,
-          # DeepCore) hangs the first time one of them has to wait for a
-          # lock - a 4-thread RECO within its first hundred events. Names
-          # of their own keep each copy on its own hooks; nothing outside
-          # abseil calls them.
+          # On Linux they did. A reference binds to the first definition of
+          # its name in the process, and cmsRun loads DQM's protobuf, a
+          # service's, before the library of any module: in a standard RECO
+          # job, 1,602 protobuf and 305 abseil symbols of TensorFlow's
+          # libraries were bound to the copies built here - functions, parse
+          # tables, default instances - and the first graph that ran
+          # (TrackTfClassifier) crashed in grappler, on a graph that had
+          # come out as garbage. With TensorFlow loaded first it is the
+          # release's code that lands in TensorFlow's copies, and crashes
+          # earlier. What keeps them apart:
+          #
+          # - abseil in a namespace of its own, so that no C++ symbol of it
+          #   has the name of one of TensorFlow's, nor any of the C hooks,
+          #   which carry the namespace's name. (The hooks are weak, and the
+          #   two-level namespace of macOS does not keep those apart either:
+          #   with one name for both copies, TensorFlow's Mutex waited on
+          #   this copy's per-thread semaphore and was woken on its own - a
+          #   4-thread RECO hung within its first hundred events.)
+          # - a symbol version on protobuf's libraries (ELF only; protobuf's
+          #   own linker scripts export its symbols without one, so the
+          #   version goes in there). TensorFlow's symbols have the version
+          #   "tensorflow", and a reference with a version does not bind to
+          #   a definition with another one. To a definition without a
+          #   version it does, which is what happened.
+          #
+          # protobuf has no namespace to rename, so its inline code - the
+          # templates a library of the release instantiates for itself - is
+          # still shared, on Linux and by dyld's coalescing on macOS: one
+          # function of libDQMServicesCore today. That is why the protobuf
+          # is TensorFlow's version: with nixpkgs' 6.36 next to it, loading
+          # both crashes in the static initializers. onnxruntime links this
+          # protobuf too (its protoc is a build tool of its own). The HLT
+          # job of examples/MuonGunDigi runs a network with the DQM store
+          # loaded first, and is the check for all of this.
           abseil-cpp-tf = pkgs.abseil-cpp_202605.overrideAttrs (old: {
             postPatch = (old.postPatch or "") + ''
-              grep -rl AbslInternalPerThreadSem absl \
-                | xargs sed -i 's/AbslInternalPerThreadSem/AbslInternalPerThreadSemNixpkgs/g'
+              sed -i -E 's/^(#define ABSL_OPTION_INLINE_NAMESPACE_NAME) (lts_[0-9]+)$/\1 \2_cmssw/' \
+                absl/base/options.h
+              grep -q '^#define ABSL_OPTION_INLINE_NAMESPACE_NAME lts_[0-9]*_cmssw$' absl/base/options.h
             '';
           });
-          protobuf-tf = pkgs.protobuf_31.override { abseil-cpp = abseil-cpp-tf; };
+          protobuf-tf = (pkgs.protobuf_31.override { abseil-cpp = abseil-cpp-tf; }).overrideAttrs (old: {
+            postPatch = (old.postPatch or "") + ''
+              for map in src/libprotobuf.map src/libprotobuf-lite.map src/libprotoc.map; do
+                sed -i '1s/^{$/cmssw_protobuf {/' $map
+                grep -q '^cmssw_protobuf {$' $map
+              done
+            '';
+          });
           onnxruntime-tf = (pkgs.onnxruntime.override {
             protobuf = protobuf-tf;
             abseil-cpp = abseil-cpp-tf;

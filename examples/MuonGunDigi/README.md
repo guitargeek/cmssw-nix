@@ -672,6 +672,17 @@ makes no seed from that. L3 finds it anyway, through the iteration that
 seeds inside-out from the pixel tracks around the L1 muon - the reason that
 iteration exists.
 
+The job also loads the DQM store, which books nothing here. Every HLT menu
+and every production configuration has it, and a service is made before any
+module, so it decides in which order the process loads two copies of
+protobuf and abseil: the release's own, which DQM writes its files with,
+and the ones inside TensorFlow's libraries, which the DNN of the outside-in
+seeding runs on. In this order, on Linux, TensorFlow's calls used to end in
+the release's copies, and the first network of a job crashed: in every
+standard reconstruction job, and in none of the checks here, where no job
+had both the store and a network that ran. This job is the check for it
+now; [flake.nix](../../flake.nix) has what keeps the two copies apart.
+
 ## The fast simulation: the same muons, without Geant4
 
 Geant4, the digitisers and the clustering cost seconds per event; CMS

@@ -37,7 +37,11 @@ every parameter of the configuration into its C++ `ParameterSet` — every
 there — constructs every scheduled module and every ES module, and runs
 their `beginJob`: a missing plugin, a missing data file, a parameter the
 module does not accept, a model that fails to load all fail the check. What
-it cannot see is what needs events or conditions: the physics.
+it cannot see is what needs events or conditions: the physics, and a crash
+on the first event. On Linux step 3 had one, in the first TensorFlow network
+it ran (the track selection DNN), which only the full chain below showed;
+the HLT job of [MuonGunDigi](../MuonGunDigi) now runs a network in the same
+situation, with events and in the sandbox.
 
 ## The full chain
 
@@ -66,6 +70,11 @@ spend most of their time waiting rather than computing (step 3: 52 s of CPU
 in 199 s), most likely for the conditions, a couple of thousand payloads a
 step fetched one by one from CERN, which a CMS site would serve from its
 squid.
+
+On x86_64-linux the chain runs the same way (10 events, on the integration
+build of 2026-12-11: 1,259 branches): 20 of 20 muons, with a median
+|Δpt|/pt of 1.5%. No times for it: the machine was building a release at
+the same time.
 
 Two things to know about it:
 
