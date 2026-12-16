@@ -683,6 +683,29 @@ standard reconstruction job, and in none of the checks here, where no job
 had both the store and a network that ran. This job is the check for it
 now; [flake.nix](../../flake.nix) has what keeps the two copies apart.
 
+It runs on four threads, with four events in flight, as an HLT node runs
+it, for what one thread does not show. Modules that every stream has a copy
+of do for the first time, all at the same moment, what one thread does
+once: on a RECO job that crashed the parser of the string cuts, in
+`GenParticlePruner`, which is thread-safe only if boost is compiled to
+make it so ([gen/CMakeLists.txt](../../gen/CMakeLists.txt) has the
+definitions).
+
+The other thing several threads once did was to hang. An abseil mutex puts
+a waiting thread to sleep, and wakes it, through four hooks that a program
+may replace, and TensorFlow's abseil and the release's had one name for
+them: a thread that waited for one of TensorFlow's mutexes slept on the
+release's semaphore and was woken on TensorFlow's, which is to say never.
+That takes two streams in one network at the same moment - on macOS a RECO
+job on four threads hung within its first hundred events, and with the
+hooks crossed on purpose one on Linux hangs within its first ten, in the
+track selection - and the five events here do not give it: in this job
+TensorFlow does not wait once. So `plugins/TensorFlowMutexCheck.cc`
+arranges it, before the first event. One thread holds a mutex of
+TensorFlow's abseil until a second one sleeps on it, and the job fails if
+that one is not awake 30 s after the mutex is released - as it does, with
+the hooks crossed.
+
 ## The fast simulation: the same muons, without Geant4
 
 Geant4, the digitisers and the clustering cost seconds per event; CMS

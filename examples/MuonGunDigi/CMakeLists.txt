@@ -18,8 +18,8 @@ list(APPEND PLUGIN_FILES ${CMAKE_CURRENT_LIST_DIR}/../common/plugins/PixelLorent
 # L1MuonMatch and EmptyL1MuonInputs serve the L1 trigger job, also 20_1 only
 # (the 10_6 configuration does not build the emulators), and so does
 # TrackValidationCheck the validation job (nor the validation),
-# DQMHistogramCheck the DQM job (nor the DQM modules), and HLTMuonMatch the
-# HLT job (nor the HLT).
+# DQMHistogramCheck the DQM job (nor the DQM modules), and HLTMuonMatch and
+# TensorFlowMutexCheck the HLT job (nor the HLT, nor TensorFlow).
 if($ENV{CMSSW_VERSION} MATCHES "CMSSW_10_")
   list(REMOVE_ITEM PLUGIN_FILES ${CMAKE_CURRENT_SOURCE_DIR}/plugins/PixelDetVOffWriter.cc)
   list(REMOVE_ITEM PLUGIN_FILES ${CMAKE_CURRENT_SOURCE_DIR}/plugins/HcalSyntheticVMEMap.cc)
@@ -28,6 +28,7 @@ if($ENV{CMSSW_VERSION} MATCHES "CMSSW_10_")
   list(REMOVE_ITEM PLUGIN_FILES ${CMAKE_CURRENT_SOURCE_DIR}/plugins/TrackValidationCheck.cc)
   list(REMOVE_ITEM PLUGIN_FILES ${CMAKE_CURRENT_SOURCE_DIR}/plugins/DQMHistogramCheck.cc)
   list(REMOVE_ITEM PLUGIN_FILES ${CMAKE_CURRENT_SOURCE_DIR}/plugins/HLTMuonMatch.cc)
+  list(REMOVE_ITEM PLUGIN_FILES ${CMAKE_CURRENT_SOURCE_DIR}/plugins/TensorFlowMutexCheck.cc)
 endif()
 add_library(MuonGunDigiTestPlugins SHARED ${PLUGIN_FILES})
 set_target_properties(MuonGunDigiTestPlugins PROPERTIES PREFIX "plugin")
@@ -92,4 +93,16 @@ target_link_libraries(MuonGunDigiTestPlugins
 if(NOT $ENV{CMSSW_VERSION} MATCHES "CMSSW_10_")
   target_link_libraries(MuonGunDigiTestPlugins DataFormatsL1Trigger DataFormatsL1TMuon DataFormatsRPCDigi
     DQMServicesCore DataFormatsHLTReco DataFormatsRecoCandidate)
+endif()
+# TensorFlow's mutex (plugins/TensorFlowMutexCheck.cc). The headers of the
+# release's TensorFlow come with the abseil it was built with, and that is the
+# one the check is about: as for the release's own users of TensorFlow, an -I
+# puts it before the abseil of the release, which the compiler wrapper names
+# with -isystem. Only that one file sees it.
+if(NOT $ENV{CMSSW_VERSION} MATCHES "CMSSW_10_")
+  find_path(TENSORFLOW_INCLUDE_DIR NAMES tensorflow/core/public/session.h PATH_SUFFIXES tensorflow-cc REQUIRED)
+  find_library(TENSORFLOW_FRAMEWORK NAMES tensorflow_framework REQUIRED)
+  set_source_files_properties(plugins/TensorFlowMutexCheck.cc PROPERTIES
+    INCLUDE_DIRECTORIES ${TENSORFLOW_INCLUDE_DIR})
+  target_link_libraries(MuonGunDigiTestPlugins ${TENSORFLOW_FRAMEWORK})
 endif()

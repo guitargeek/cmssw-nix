@@ -95,6 +95,16 @@ process.load("Configuration.StandardSequences.Accelerators_cff")
 # order, nothing showed.
 process.load("DQMServices.Core.DQMStore_cfi")
 
+# Four threads, and as many events in flight at once (streams), as an HLT
+# node runs it. Two things only show that way. Modules that every stream has
+# a copy of do for the first time, all at once, what one thread does once:
+# on a RECO job that crashed the cut parser of GenParticlePruner, which is
+# not thread-safe unless boost is told that it has to be (gen/CMakeLists.txt).
+# And the streams share what a global module holds - here the session of the
+# network that seeds the outside-in muons.
+process.options.numberOfThreads = 4
+process.options.numberOfStreams = 4
+
 # --- raw data: the tracker as the detector reads it out ---------------------------
 # The standard packers (the DIGI2RAW step of a production), and the event
 # builder that assembles one FEDRawDataCollection out of them.
@@ -330,7 +340,18 @@ process.hltMuons = cms.EDAnalyzer(
     l2PtRatioRange=cms.vdouble(0.8, 1.25),
     l3PtRatioRange=cms.vdouble(0.97, 1.03),
 )
-process.measurement = cms.EndPath(process.hltMuons)
+
+# --- TensorFlow's mutex ---------------------------------------------------------
+# A second check rides on this job, the one with a network in it and the DQM
+# store before it: that a thread which goes to sleep on a mutex of
+# TensorFlow's abseil is woken again (plugins/TensorFlowMutexCheck.cc). When
+# it shared the hooks of its semaphore with the release's abseil, it was not,
+# and a RECO job on four threads hung in the first network that two streams
+# ran at once. The four streams here do not make TensorFlow wait even once,
+# so the module does it on purpose, before the first event.
+process.tensorFlowMutex = cms.EDAnalyzer("TensorFlowMutexCheck")
+
+process.measurement = cms.EndPath(process.hltMuons + process.tensorFlowMutex)
 
 process.hltL3 = cms.Sequence(sum((getattr(process, label) for label in hltL3Modules[1:]),
                                  getattr(process, hltL3Modules[0])))

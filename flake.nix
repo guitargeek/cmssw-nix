@@ -613,8 +613,10 @@
           # is TensorFlow's version: with nixpkgs' 6.36 next to it, loading
           # both crashes in the static initializers. onnxruntime links this
           # protobuf too (its protoc is a build tool of its own). The HLT
-          # job of examples/MuonGunDigi runs a network with the DQM store
-          # loaded first, and is the check for all of this.
+          # job of examples/MuonGunDigi is the check for all of this: it
+          # runs a network with the DQM store loaded first, and has a
+          # thread sleep on a mutex of TensorFlow's abseil, which the hooks
+          # have to wake (plugins/TensorFlowMutexCheck.cc).
           abseil-cpp-tf = pkgs.abseil-cpp_202605.overrideAttrs (old: {
             postPatch = (old.postPatch or "") + ''
               sed -i -E 's/^(#define ABSL_OPTION_INLINE_NAMESPACE_NAME) (lts_[0-9]+)$/\1 \2_cmssw/' \
@@ -813,8 +815,13 @@
           # any DQM module or harvester compiled against the release does - and
           # hls, whose ap_int.h DataFormats/HLTReco's trigger object collections
           # include (through the Phase-2 GT candidate), so any module reading
-          # HLT filter results does.
-          extraPackages_201 = [ pkgs.onetbb pkgs.fmt coral classlib hls pythia8_201 geant4_201 geant4-data_201 cicada axol1tl emtf-nn pkgs.lhapdf.pdf_sets.NNPDF31_nnlo_hessian_pdfas pkgs.lhapdf.pdf_sets.NNPDF23_lo_as_0130_qed pkgs.lhapdf.pdf_sets.CT10nlo ]
+          # HLT filter results does. And TensorFlow, whose headers
+          # PhysicsTools/TensorFlow's include, so any module that runs a
+          # network does. They are in include/tensorflow-cc, with the Eigen,
+          # abseil and protobuf TensorFlow was built with: whoever uses them
+          # names that directory with an -I, before the release's own (as
+          # examples/MuonGunDigi does, for one file).
+          extraPackages_201 = [ pkgs.onetbb pkgs.fmt coral classlib hls tensorflow-cc pythia8_201 geant4_201 geant4-data_201 cicada axol1tl emtf-nn pkgs.lhapdf.pdf_sets.NNPDF31_nnlo_hessian_pdfas pkgs.lhapdf.pdf_sets.NNPDF23_lo_as_0130_qed pkgs.lhapdf.pdf_sets.CT10nlo ]
             # the PDF sets of Herwig's defaults, where the release has Herwig
             ++ pkgs.lib.optionals (!isDarwin) [ pkgs.lhapdf.pdf_sets.CT14lo pkgs.lhapdf.pdf_sets.CT14nlo ];
           # geant4-data is here for its setup hook alone: the ten G4*DATA

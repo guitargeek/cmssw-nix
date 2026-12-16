@@ -53,6 +53,7 @@ conditions from the global tag over Frontier (it needs network access to
 ```sh
 nix develop .#with-reco-data
 examples/CmsDriverChain/run_chain.sh /tmp/chain
+examples/CmsDriverChain/run_chain.sh /tmp/chain4 4     # on four threads
 ```
 
 On an M-series MacBook, 10 events:
@@ -75,6 +76,17 @@ On x86_64-linux the chain runs the same way (10 events, on the integration
 build of 2026-12-11: 1,259 branches): 20 of 20 muons, with a median
 |Δpt|/pt of 1.5%. No times for it: the machine was building a release at
 the same time.
+
+On four threads (`run_chain.sh /tmp/chain4 4`) it is 20 of 20 again, with a
+median of 0.9% in one run and 1.0% in the next: other events each time,
+since every stream draws its own random numbers and which stream takes
+which event is not fixed. That run is worth having. Step 3 on four threads
+showed two things that one thread had not: the cut parser of
+`GenParticlePruner`, which crashed in the first events until boost was
+compiled thread-safe ([gen/CMakeLists.txt](../../gen/CMakeLists.txt)), and,
+with the hooks of TensorFlow's abseil and the release's crossed on purpose,
+the hang in the track selection network that the HLT job of
+[MuonGunDigi](../MuonGunDigi) now checks for.
 
 Two things to know about it:
 

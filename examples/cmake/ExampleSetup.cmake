@@ -53,6 +53,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # headers (the Phase-2 L1 trigger's) select their CMSSW code by it, class
 # layouts included.
 add_compile_definitions(CMSSW_GIT_HASH="$ENV{CMSSW_VERSION}")
+# And as the release is compiled (gen/CMakeLists.txt has why). All
+# Boost.Spirit "classic" grammars of a process, the release's string cut
+# parser among them, number themselves from one object, whichever library
+# made it: code that is compiled without these and has a grammar of its own
+# would make it without the lock the release then takes.
+add_compile_definitions(BOOST_SPIRIT_THREADSAFE PHOENIX_THREADSAFE)
 
 include_directories(${CMSSW_BASE}/src)
 link_directories(${CMSSW_BASE}/lib)

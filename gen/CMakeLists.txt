@@ -829,6 +829,24 @@ add_compile_definitions(
   CMS_MICRO_ARCH="${_cms_micro_arch}"
 )
 
+# What scram's boost tool defines for whatever uses boost, which is nearly
+# everything. The first two are not a matter of taste. The string cuts of a
+# configuration ("pt > 5 && abs(eta) < 2.4": CommonTools/Utils) are parsed by
+# a Boost.Spirit "classic" grammar, and that library keeps the definitions of
+# all grammars of a type in one static object, and numbers the grammars from
+# another - shared by all threads without a lock, unless it is told that
+# there are threads. A module that every stream has a copy of and that parses
+# its cuts on its first event (GenParticlePruner) then has four threads in
+# there at once: a RECO job on four threads crashed in its first events,
+# one stream destroying the expressions another was still building.
+add_compile_definitions(
+  BOOST_SPIRIT_THREADSAFE
+  PHOENIX_THREADSAFE
+  BOOST_MATH_DISABLE_STD_FPCLASSIFY
+  BOOST_UUID_RANDOM_PROVIDER_FORCE_POSIX
+  BOOST_MPL_IGNORE_PARENTHESES_WARNING
+)
+
 # -DNDEBUG matches scram: without it the boost assertions are live, and e.g.
 # the nanoAOD TableOutputBranches aborts on taking .front() of a legitimately
 # empty table column

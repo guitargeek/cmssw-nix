@@ -49,7 +49,7 @@ particle through every stage of the experiment's offline software:
 | tracking validation (20_1) | the standard release validation (`MultiTrackValidator`, the harvesting, a DQM file): 19 of 20 muons associated to a track by their hits, no fakes, no duplicates |
 | tracker DQM (20_1) | the detector groups' monitoring of the same events (pixel, strip, tracking): strip cluster charge in the ratio of the sensor thicknesses, outer to inner barrel |
 | L1 trigger (20_1) | the Run 3 barrel muon trigger emulated on the DT digis (trigger primitives → TwinMux → Kalman BMTF → uGMT): 19 of 20 muons trigger, all with the right charge |
-| HLT (20_1) | the menu's `HLT_Mu20` in full, from the tracker's packed raw data through the alpaka pixel tracking to the L3 muons and the 20 GeV cut, on the L1 Global Trigger emulated with a real L1 menu: 14 of 15 muons above 25 GeV kept |
+| HLT (20_1) | the menu's `HLT_Mu20` in full, from the tracker's packed raw data through the alpaka pixel tracking to the L3 muons and the 20 GeV cut, on the L1 Global Trigger emulated with a real L1 menu, on four threads: 14 of 15 muons above 25 GeV kept |
 | fast simulation (20_1) | the same muons through FastSim instead of Geant4, digitisation and clustering, into the same tracking: 180 of 200 tracked at 0.65% momentum resolution (the full chain: 19 of 20 at 0.44%), in under a millisecond an event |
 | combination → ntuple | tracker + standalone fits merged into `reco::Muon`, written to a NanoAOD file, read back by plain ROOT and matched to the generated muons |
 
@@ -195,7 +195,8 @@ DeepCore, DeepTau, DeepMET, DeepSC) are built. TensorFlow's libraries
 carry a protobuf and an abseil of their own; the release's (for DQM's files
 and ONNX Runtime, protobuf 6.31.1 like TensorFlow's) are kept apart from
 them, by a symbol version and a namespace of their own
-([flake.nix](flake.nix)). Deliberately out: the Triton
+([flake.nix](flake.nix)). TensorFlow's headers are in the dev shell, for a
+module of your own that runs a network. Deliberately out: the Triton
 inference client (SONIC) and PyTorch, whose consumers are pruned at
 prepare time and fail loudly if configured. Where configuration
 code imports the cfi of such a module anyway (to swap it in under a process

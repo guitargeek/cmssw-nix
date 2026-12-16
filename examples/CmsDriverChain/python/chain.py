@@ -9,8 +9,10 @@ single-muon sample (SingleMuPt10):
   4. NANO                                      -> step4.root
 
 `python3 chain.py <step>` writes step<step>_cfg.py for the full job, which
-reads its conditions from the global tag over Frontier (see README.md).
-offline() turns such a configuration into the job the flake check runs.
+reads its conditions from the global tag over Frontier (see README.md);
+`python3 chain.py --threads 4 <step>` writes it for four threads, as a
+production runs it. offline() turns such a configuration into the job the
+flake check runs.
 """
 import subprocess
 import sys
@@ -50,10 +52,11 @@ STEPS = {
 }
 
 
-def generate(step):
+def generate(step, threads=1):
     """Run cmsDriver.py for one step; returns the configuration file name."""
     cfg = f"step{step}_cfg.py"
-    subprocess.run(["cmsDriver.py", *STEPS[step], *COMMON, "--python_filename", cfg], check=True)
+    parallel = ["--nThreads", str(threads)] if threads > 1 else []
+    subprocess.run(["cmsDriver.py", *STEPS[step], *COMMON, *parallel, "--python_filename", cfg], check=True)
     return cfg
 
 
@@ -80,5 +83,10 @@ def offline(process):
 
 
 if __name__ == "__main__":
-    for step in sys.argv[1:]:
-        generate(int(step))
+    args = sys.argv[1:]
+    threads = 1
+    if args[:1] == ["--threads"]:
+        threads = int(args[1])
+        args = args[2:]
+    for step in args:
+        generate(int(step), threads)
