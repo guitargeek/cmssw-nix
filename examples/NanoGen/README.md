@@ -90,6 +90,29 @@ The job is in the 20_1 list only. nixpkgs has neither Herwig nor ThePEG
 for macOS: there the release is without the interface, and the job says so
 and generates nothing.
 
+## PYQUEN with two seeds (20_1 on Linux)
+
+`python/pyquen_seeds_cfg.py` runs PYQUEN (quenched jets in heavy-ion
+collisions, Fortran on Pythia 6) twice in one job, from the release's own
+fragment (`Pyquen_GammaJet_pt20_2760GeV_cfi`) and with two seeds, and has
+`GenEventsDiffer` ([plugins/GenEventsDiffer.cc](plugins/GenEventsDiffer.cc))
+fail the job if the two generate the same event.
+
+They once did. Pythia 6 is a static library, and CMSSW replaces some of
+its routines, among them `PYR`, which then draws from the job's random
+engine. Which `PYR` a process uses is the dynamic loader's choice among all
+the libraries that have one, and PYQUEN's plugin had come to carry Pythia's
+own: the release linked with `--as-needed`, as scram does, without leaving
+it out where a BuildFile says to
+(`<flags REM_LDFLAGS="-Wl,--as-needed"/>`, in the plugins of PYQUEN and
+HYDJET). Nothing failed. PYQUEN generated its events as before, the same
+ones for every seed. HYDJET++, whose plugin had ten of Pythia's routines of
+its own, followed its seed and generated other events than before. The five
+other Fortran generators and Pythia 6 alone were not affected.
+
+On a release without the Fortran generators, which is 10_6 and macOS, the
+job says so and generates nothing.
+
 ## Building and running
 
 From this directory, inside `nix develop .#cmssw_10_6_30` (10_6) or
@@ -106,6 +129,7 @@ cmsRun python/nanogen_cfg.py
 python3 python/nanogen_cfg_check.py
 cmsRun python/zmumu_lhapdf_extgen_cfg.py   # 20_1
 cmsRun python/zmumu_herwig_cfg.py          # 20_1; generates on Linux only
+cmsRun python/pyquen_seeds_cfg.py          # 20_1; generates on Linux only
 ```
 
 Expected output (the exact fractions vary with the seed and the Pythia

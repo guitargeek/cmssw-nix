@@ -218,6 +218,22 @@ def alpaka_dependency_lines(dependency):
     return ["target_link_libraries(<target> $<TARGET_NAME_IF_EXISTS:" + dependency.replace("/", "") + ALPAKA_SUFFIX + ">)"]
 
 
+# A BuildFile can take a flag away from its own link again, with REM_LDFLAGS,
+# and one flag is ever named: -Wl,--as-needed, by the plugins of PYQUEN and
+# HYDJET. They link Pythia 6, a static library, after CMSSW's Pythia 6
+# interface, a shared one that replaces some of its routines: PYR, the random
+# numbers, which CMSSW draws from the job's engine. A shared library that
+# --as-needed finds no use for at its place on the link line is left out of
+# the link altogether, and the routine then comes out of the static library
+# into the plugin, which every later lookup of PYR finds first: PYQUEN gave
+# the same events whatever the seed. (gen/CMakeLists.txt has the other half.)
+def build_file_flag_lines(elem, root):
+    cmake = []
+    if "-Wl,--as-needed" in (elem.get("REM_LDFLAGS") or "").split():
+        cmake += ["target_link_options(<target> PRIVATE ${CMSSW_LINK_NO_AS_NEEDED})"]
+    return cmake
+
+
 def complete_build_file(build_file, default_lib_name=None, in_plugin_dir=False):
     with open(build_file) as f:
         xml = f.read()
@@ -300,6 +316,7 @@ def parse_elements(root_node, root, backend=None):
                 cmake += ['set_target_properties(<target> PROPERTIES COMPILE_FLAGS "' + elem.get("cppflags") + '")']
             if elem.get("CPPDEFINES"):
                 cmake += ["target_compile_definitions(<target> PRIVATE " + elem.get("CPPDEFINES") + ")"]
+            cmake += build_file_flag_lines(elem, root)
             # ("0" opts a library in a plugins/ directory out: it keeps the
             # lib prefix, by which python imports CondCore/CondDB's
             # libCondDBPyBind11Interface)
@@ -499,7 +516,8 @@ def write_cmake_for_target(cmake, root, elem, n_src_files, root_node, global_lib
         # and there is no file to name: a package with nothing but python/
         # can still declare EDM_PLUGIN (DQMOffline/HLTScouting)
         cmake._txt = [l for l in cmake._txt if not l.startswith("set_target_properties(<target>")
-                      and not l.startswith("target_compile_options(<target> PRIVATE")]
+                      and not l.startswith("target_compile_options(<target> PRIVATE")
+                      and not l.startswith("target_link_options(<target> PRIVATE")]
 
     cmake.fill_target(target + " INTERFACE" * (0 + is_interface))
 

@@ -171,6 +171,24 @@ loop above, `gen/sweep_libs.py` (what the `libsweep` checks run) for the
 libraries that link but do not load, and a job under `examples/` that
 exercises what was added.
 
+On Linux the release is linked as scram links it, with `--as-needed`: a
+library depends on the libraries it uses a symbol of and on no others,
+whatever its link line names. An external that has to be loaded for another
+reason - because it registers what it contains when it is loaded, or because
+another external uses it without naming it - is linked through
+`cmssw_keep()` in `gen/CMakeLists.txt`, as TensorFlow's kernel library and
+fastjet are. A package that uses a library its BuildFile does not lead to
+shows as a symbol that is missing when its library is loaded on its own; it
+used to find it in what some other library had brought along.
+
+A link with `--as-needed` depends on the order of its libraries where a
+static library is among them: a shared library that is not needed where it
+stands is left out, with the symbols it would have given to what follows.
+The BuildFiles this matters for say so (`REM_LDFLAGS="-Wl,--as-needed"`),
+and the generator leaves it out for them - see
+[examples/NanoGen](../examples/NanoGen) for what happened when it did not.
+
+
 `devShells.build` and `devShells.build_10_6_30` have the build's
 dependencies without CMSSW, for running the generator and CMake by hand
 against a local checkout; `scripts/worktree.sh` does the same with the

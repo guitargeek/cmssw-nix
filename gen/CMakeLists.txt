@@ -39,6 +39,58 @@ if(APPLE)
   set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -undefined dynamic_lookup")
 endif()
 
+# Linux: a library depends on the libraries it uses, not on every one it is
+# linked with - scram's --as-needed. The link line of a target is all that
+# its BuildFile names and all that those name in turn, a hundred libraries
+# for the median one, and without this each of them is recorded as needed:
+# 256,386 entries in the release, of which some 35,000 are left. A job
+# loaded what the packages of its modules could have used: 177 libraries for
+# the median plugin, under a hundred now. Of the 1,209 plugin libraries, 180
+# brought ONNX Runtime and 349 Geant4; 25 and 36 do.
+#
+# What goes with it: a library that is linked for another reason than a
+# symbol the target refers to has to be named, with cmssw_keep(). Two are:
+# one of TensorFlow's, which is linked for what it does when it is loaded,
+# and fastjet's, which a library that does not name its own dependencies
+# counts on. And a library that relied on what another one happened to load
+# no longer finds it: SimG4Core/CustomPhysics and gsl, below.
+#
+# And a link that depends on the order of its libraries is not the same link
+# any more: a shared library that is not needed where it stands is left out,
+# with the symbols it would have given to what comes after it. That matters
+# where a static library follows, and the BuildFiles that have this say so,
+# with REM_LDFLAGS="-Wl,--as-needed": the plugins of PYQUEN and HYDJET, on
+# Pythia 6 (gen/cmssw_cmake.py passes CMSSW_LINK_NO_AS_NEEDED to their link).
+#
+# The feature that keeps a library takes CMake 3.30 (LINK_LIBRARY, and that
+# it wins over a plain mention of the same library); the toolchain of the
+# 10_6 era has 3.22, and links as before - as scram did then, which took up
+# --as-needed later.
+set(CMSSW_LINK_AS_NEEDED OFF)
+set(CMSSW_LINK_NO_AS_NEEDED "")
+if(NOT APPLE AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.30)
+  set(CMSSW_LINK_AS_NEEDED ON)
+  set(CMSSW_LINK_NO_AS_NEEDED -Wl,--no-as-needed)
+  foreach(_kind SHARED MODULE EXE)
+    set(CMAKE_${_kind}_LINKER_FLAGS "${CMAKE_${_kind}_LINKER_FLAGS} -Wl,--as-needed")
+  endforeach()
+  set(CMAKE_LINK_LIBRARY_USING_cmssw_keep_SUPPORTED TRUE)
+  set(CMAKE_LINK_LIBRARY_USING_cmssw_keep
+      "LINKER:--push-state,--no-as-needed" "<LINK_ITEM>" "LINKER:--pop-state")
+  set(CMAKE_LINK_LIBRARY_cmssw_keep_ATTRIBUTES OVERRIDE=DEFAULT)
+endif()
+# cmssw_keep(<variable> <library>...): the libraries as an item for
+# target_link_libraries that makes them dependencies of the target whether
+# or not it uses a symbol of theirs.
+function(cmssw_keep out)
+  if(CMSSW_LINK_AS_NEEDED)
+    list(JOIN ARGN "," _libraries)
+    set(${out} "$<LINK_LIBRARY:cmssw_keep,${_libraries}>" PARENT_SCOPE)
+  else()
+    set(${out} ${ARGN} PARENT_SCOPE)
+  endif()
+endfunction()
+
 # The release's version comes in as a cache entry (-DCMSSW_VERSION=...), but
 # project(CMSSW) above has set a variable of the same name, the project's own
 # version, to empty, and that hides it.
@@ -166,8 +218,16 @@ if(CMSSW_WITH_FASTJET)
     endif()
   endforeach()
   find_path(fastjet_INCLUDE_DIRECTORIES NAMES fastjet/PseudoJet.hh REQUIRED)
-  # fastjet-contrib installs a single combined library
+  # fastjet-contrib installs a single combined library, "fragile" by name:
+  # it uses fastjet and fastjettools and names neither as a dependency, so
+  # whoever links it has to bring them, used or not.
   find_library(fastjet-contrib_LIBRARIES NAMES fastjetcontribfragile REQUIRED)
+  if(CMSSW_LINK_AS_NEEDED)
+    find_library(_fj_fastjet NAMES fastjet REQUIRED)
+    find_library(_fj_fastjettools NAMES fastjettools REQUIRED)
+    cmssw_keep(_fj_kept ${_fj_fastjet} ${_fj_fastjettools})
+    list(APPEND fastjet-contrib_LIBRARIES ${_fj_kept})
+  endif()
   find_path(fastjet-contrib_INCLUDE_DIRECTORIES NAMES fastjet/contrib/SoftDrop.hh REQUIRED)
 endif()
 if(CMSSW_WITH_HEPPDT)
@@ -228,7 +288,12 @@ if(CMSSW_WITH_TENSORFLOW)
   find_library(tensorflow-cc_TF_CC NAMES tensorflow_cc REQUIRED)
   find_library(tensorflow-cc_TF_FRAMEWORK NAMES tensorflow_framework REQUIRED)
   add_library(tensorflow-cc INTERFACE)
-  target_link_libraries(tensorflow-cc INTERFACE ${tensorflow-cc_TF_CC} ${tensorflow-cc_TF_FRAMEWORK})
+  # Of the two libraries, the release references symbols of the framework
+  # only (the session API is there). The other one has the kernels, the ops
+  # and the session's implementation, which register themselves when it is
+  # loaded: nothing refers to it, and it is needed all the same.
+  cmssw_keep(_tf_cc ${tensorflow-cc_TF_CC})
+  target_link_libraries(tensorflow-cc INTERFACE ${_tf_cc} ${tensorflow-cc_TF_FRAMEWORK})
   target_compile_options(tensorflow-cc INTERFACE -Wno-c++11-narrowing)
   set(tensorflow-cc_LIBRARIES tensorflow-cc)
   find_path(tensorflow-cc_INCLUDE_DIRECTORIES NAMES tensorflow/core/public/session.h
@@ -427,6 +492,12 @@ foreach(_t root rootcore rootcling rootrflx rootmath rootmathcore rootthread
   set(${_t}_LIBRARIES ${_root_common_libs})
   set(${_t}_INCLUDE_DIRECTORIES ${ROOT_INCLUDE_DIRS})
 endforeach()
+# cmsdist's rootmath brings gsl, which MathMore is built on, and a package
+# may count on that: SimG4Core/CustomPhysics integrates with gsl and names
+# rootmath only.
+if(CMSSW_WITH_GSL)
+  list(APPEND rootmath_LIBRARIES ${gsl_LIBRARIES})
+endif()
 # TMVA on top of the common set (CommonTools/MVAUtils)
 # RNTuple (the NanoAOD RNTuple output module), where ROOT has it
 if(TARGET ROOT::ROOTNTuple)
