@@ -74,6 +74,12 @@ stdenv.mkDerivation {
     # "Not Using geant4, not building DDG4" and carries on, so the miss
     # only surfaces as a missing libDDG4.so at the CMSSW link step.
     "-DDD4HEP_USE_GEANT4=ON"
+    # Lengths in mm and energies in MeV, Geant4's units, as cmsdist builds
+    # it: off by default, which is ROOT's (cm, GeV). CMSSW's code converts
+    # with DD4hep's unit constants and is right either way, as long as it is
+    # compiled for the same choice (gen/CMakeLists.txt reads it from the
+    # installed DD4hepConfig.cmake) - but it is only ever run with this one.
+    "-DDD4HEP_USE_GEANT4_UNITS=ON"
   ];
 
   # DD4HEP_BUILD_PACKAGES is one CMake variable holding a space-separated list

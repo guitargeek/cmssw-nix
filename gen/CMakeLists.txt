@@ -29,11 +29,15 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 # modules, which only looks for .so.
 #
 # And allow undefined symbols at link time, which is the ELF default this
-# build was written against: scram never links with -z defs either, and a
-# number of BuildFiles rely on that. They are resolved when the library is
-# loaded, and the plugin refresh at install time loads every plugin, so a
-# symbol that is really missing still fails the build - just there rather
-# than here.
+# build was written against. scram does not: it links every library with
+# -Wl,-z,defs (-undefined,error on macOS; MISSING_SYMBOL_FLAGS in the
+# project's BuildFile), in both eras, unless the BuildFile says
+# NO_LIB_CHECKING. Here they are resolved when the library is loaded, and
+# the plugin refresh at install time loads every plugin, so a symbol that is
+# really missing still fails the build - just there rather than here. A
+# symbol that is only missing from the library's own dependencies does not:
+# by then some other library has brought it. How many of this build's links
+# would pass scram's check has not been tried.
 if(APPLE)
   set(CMAKE_SHARED_LIBRARY_SUFFIX ".so")
   set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -undefined dynamic_lookup")
@@ -435,6 +439,25 @@ if(CMSSW_WITH_DD4HEP)
   find_library(dd4hep-geant4_LIBRARIES NAMES DDG4 REQUIRED)
   # ... and some packages ask for the core library alone
   find_library(dd4hep-core_LIBRARIES NAMES DDCore REQUIRED)
+  # DD4hep counts lengths in mm or in cm, energies in MeV or in GeV: in
+  # Geant4's units if it is built with DD4HEP_USE_GEANT4_UNITS, in ROOT's if
+  # not. Its headers take their unit constants from the same macro, so what
+  # is compiled against a DD4hep has to define it as that DD4hep was built
+  # (scram's dd4hep-core tool does; cmsdist builds it for Geant4's units,
+  # and so does pkgs/dd4hep.nix). Read from the installed configuration
+  # rather than assumed: the two disagreeing is a geometry ten times too
+  # small.
+  get_filename_component(_dd4hep_prefix ${dd4hep_INCLUDE_DIRECTORIES} DIRECTORY)
+  file(STRINGS ${_dd4hep_prefix}/cmake/DD4hepConfig.cmake _dd4hep_units
+       REGEX "^set *\\( *DD4HEP_USE_GEANT4_UNITS +")
+  if(NOT _dd4hep_units)
+    message(FATAL_ERROR "${_dd4hep_prefix}/cmake/DD4hepConfig.cmake does not say which units DD4hep was built for")
+  endif()
+  if(_dd4hep_units MATCHES "ON")
+    add_compile_definitions(DD4HEP_USE_GEANT4_UNITS=1)
+    set(GENREFLEX_DD4HEP_DEFINITIONS -DDD4HEP_USE_GEANT4_UNITS=1)
+  endif()
+  message(STATUS "DD4hep: ${_dd4hep_units}")
 endif()
 if(CMSSW_WITH_CURL)
   find_library(curl_LIBRARIES NAMES curl REQUIRED)
@@ -797,7 +820,9 @@ else()
   set(gcc-atomic_LIBRARIES atomic)
   set(rt_LIBRARIES rt)
 endif()
-set(resolv_LIBRARIES resolv)
+# (scram's resolv tool is FORCE_LINK, as tensorflow-cc is: linked whether or
+# not a symbol of it is used)
+cmssw_keep(resolv_LIBRARIES resolv)
 
 # ---------------------------------------------------------------------------
 # Global compile flags
@@ -847,10 +872,52 @@ add_compile_definitions(
   BOOST_MPL_IGNORE_PARENTHESES_WARNING
 )
 
-# -DNDEBUG matches scram: without it the boost assertions are live, and e.g.
-# the nanoAOD TableOutputBranches aborts on taking .front() of a legitimately
-# empty table column
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O2 -DNDEBUG -Wno-deprecated-declarations -Wno-attributes -Wno-unused-result -Wno-psabi")
+# Assertions. scram does not define NDEBUG: CMSSW's assert()s are part of
+# the release, a job that fails one stops there. What it turns off are the
+# assertions of boost (-DBOOST_DISABLE_ASSERTS, in the project's own
+# BuildFile; with them live, the nanoAOD TableOutputBranches aborts on
+# taking .front() of a legitimately empty table column) and, since the eigen
+# tool says EIGEN_NO_DEBUG, those of Eigen. This build defined NDEBUG
+# instead, for the sake of boost's, and so had none of CMSSW's.
+#
+# Of the eigen tool's other two definitions, EIGEN_DONT_PARALLELIZE keeps
+# Eigen from starting OpenMP threads of its own in a library compiled with
+# OpenMP. EIGEN_MAX_ALIGN_BYTES=64 is not taken over: it changes the
+# alignment of Eigen's fixed-size types, and holds only if everything that
+# passes such a type is compiled with it. cmsdist compiles its externals so;
+# the ones here are nixpkgs', with Eigen's default.
+#
+# macOS, which scram does not build, stays with NDEBUG: the release has not
+# been compiled there without it. What to expect is what 10_6 showed on
+# Linux, where three sources called assert() and had the header from boost's
+# <boost/assert.hpp>, which no longer includes it once boost's assertions
+# are off (gen/prepare/portability.py).
+add_compile_definitions(EIGEN_DONT_PARALLELIZE)
+if(APPLE)
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DNDEBUG")
+else()
+  add_compile_definitions(BOOST_DISABLE_ASSERTS)
+  if(CMSSW_CXX_STANDARD GREATER_EQUAL 20)
+    add_compile_definitions(EIGEN_NO_DEBUG)
+  endif()
+endif()
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O2 -Wno-deprecated-declarations -Wno-attributes -Wno-unused-result -Wno-psabi")
+# One of scram's code generation flags for gcc, in both eras:
+# -fno-math-errno lets sqrt() and its like be single instructions.
+#
+# Not the other one, -fvisibility-inlines-hidden, which keeps inline
+# functions out of a library's dynamic symbols. It was tried, and one of the
+# release's plugins no longer loaded: DQM/SiPixelPhase1Common's refers to a
+# thunk of SiPixelPhase1Harvester's destructor, an implicit and so an inline
+# one, without having a copy, and the library that has one hides it.
+# Whether a reference like that comes with its own copy is the compiler's
+# choice, and this one (gcc 16, scram's is 14, at -O3) chooses differently.
+#
+# And not -O3, scram's level for 20_1 (10_6 was built with -O2): what it
+# costs here in compile time and memory, and what it gains, is not measured.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fno-math-errno")
+endif()
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -msse3")
 endif()
@@ -1019,10 +1086,13 @@ macro(MAKE_GENREFLEX_COMMAND MY_TARGET MY_SOURCE MY_HEADER MY_XML)
         -DCMS_DICT_IMPL -D_REENTRANT -DGNUSOURCE -D__STRICT_ANSI__ -DCMSSW_REFLEX_DICT
         -DCMSSW_GIT_HASH
         -DALPAKA_DEFAULT_HOST_MEMORY_ALIGNMENT=128 -DALPAKA_DISABLE_VENDOR_RNG -DALPAKA_HAS_STD_ATOMIC_REF
-        ${GENREFLEX_STDLIB_DEFINITIONS}
+        ${GENREFLEX_STDLIB_DEFINITIONS} ${GENREFLEX_DD4HEP_DEFINITIONS}
         ${INCLUDE_COMPILER_LIST}
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/${MY_HEADER}.h ${CMAKE_CURRENT_SOURCE_DIR}/src/${MY_XML}.xml
     )
+    # scram compiles the dictionaries for size: LCGDICT_CXXFLAGS="-Os", in
+    # place of the optimisation level (REM_LCGDICT_CXXFLAGS="-O%")
+    set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/${MY_SOURCE}.cxx PROPERTIES COMPILE_OPTIONS -Os)
 
 endmacro()
 

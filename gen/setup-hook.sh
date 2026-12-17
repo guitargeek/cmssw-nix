@@ -17,6 +17,17 @@ linux*)
     ;;
 esac
 
+# What scram's tools put into the environment of every job besides search
+# paths (cmsdist's openblas, root_interface and tensorflow tool files):
+# OpenBLAS without threads of its own, as a job has the threads it was given;
+# ROOT without the TTreeCache it would give every tree by itself, as the
+# sources of CMSSW manage their own; and TensorFlow's library quiet, down to
+# fatal errors.
+export OPENBLAS_NUM_THREADS=1
+export ROOT_TTREECACHE_SIZE=0
+export ROOT_TTREECACHE_PREFILL=0
+export TF_CPP_MIN_LOG_LEVEL=3
+
 export CMSSW_BASE=@out@
 export CMSSW_RELEASE_BASE=@out@
 export CMSSW_VERSION=@version@

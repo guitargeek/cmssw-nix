@@ -188,6 +188,48 @@ The BuildFiles this matters for say so (`REM_LDFLAGS="-Wl,--as-needed"`),
 and the generator leaves it out for them - see
 [examples/NanoGen](../examples/NanoGen) for what happened when it did not.
 
+## What the build takes from scram, and what not
+
+How a package is compiled and linked is decided in three places upstream,
+and `gen/` follows them: the tool files of cmsdist
+(`scram-tools.file/tools/`, one branch per release series), the project's
+configuration (`cmssw-config`: `Projects/CMSSW/BuildFile.xml` and the rules
+in `SCRAM/GMake/`), and the `<flags>` of the package's own BuildFile. What a
+difference there costs is not a failing build but a release that behaves
+differently: `assert()` compiled out, a generator that ignores its seed, a
+track finder running another algorithm. So where this build differs, it is
+on purpose:
+
+| | scram | here | why |
+|---|---|---|---|
+| optimisation | `-O3` (20_1), `-O2` (10_6) | `-O2` | not tried: what it costs in compile time and memory, and what it gains |
+| inline functions | `-fvisibility-inlines-hidden` | default visibility | tried: with this compiler (gcc 16, scram's is 14) one plugin refers to a destructor thunk that its library then hides, and does not load |
+| C++ dialect (20_1) | `-std=c++20` | `-std=gnu++20` | as this build began; the strict one is not tried |
+| Eigen | `EIGEN_MAX_ALIGN_BYTES=64` | Eigen's default | holds only with every external compiled so, and these are nixpkgs' |
+| TBB | `TBB_USE_GLIBCXX_VERSION` | not defined | TBB works the same number out from the compiler |
+| undefined symbols | `-Wl,-z,defs` on every library | allowed | not tried; the install phase loads every plugin, and the `libsweep` check every library |
+| ONNX Runtime | CMS's patch and `MLAS_DYNAMIC_CPU_ARCH=2` | nixpkgs' build | the patch caps the instruction set the kernels choose at AVX2, for the same results on every machine |
+| locale | `LANG=C` in the environment | the user's | a dev shell is also a user's shell |
+| assertions on macOS | (not built) | `NDEBUG` | the release is not tried there with its assertions live; on Linux it has them, as scram's |
+
+Everything else of the three is meant to be the same. `-fno-math-errno` is
+scram's for gcc in both eras; the definitions of
+the boost, eigen, tbb, alpaka and dd4hep tools are in `gen/CMakeLists.txt`
+with their reasons; `gen/cmssw_cmake.py` passes on a BuildFile's `CXXFLAGS`
+(but for its warning options) and `CPPDEFINES` and what it removes from the
+flags, and skips the lines scram 2 took for comments, those that begin with
+`#`, which is how 10_6-era BuildFiles switch things off; and the runtime
+variables of the tools (`OPENBLAS_NUM_THREADS`, `ROOT_TTREECACHE_SIZE`,
+`TF_CPP_MIN_LOG_LEVEL`) are in the release's setup hook.
+
+To compare again, for a new release or a new era: the tool files are in
+[cms-sw/cmsdist](https://github.com/cms-sw/cmsdist) on the branch
+`IB/CMSSW_<series>_X/<variant>`, the project's configuration in
+[cms-sw/cmssw-config](https://github.com/cms-sw/cmssw-config) at the tag
+that branch names as `configtag` in `scram-project-build.file` (`V09-11-04`
+for 20_1, `V05-08-36` for 10_6), and scram itself in
+[cms-sw/SCRAM](https://github.com/cms-sw/SCRAM), version 2 on the branch
+`SCRAMV2`.
 
 `devShells.build` and `devShells.build_10_6_30` have the build's
 dependencies without CMSSW, for running the generator and CMake by hand

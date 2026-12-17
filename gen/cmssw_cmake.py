@@ -218,17 +218,54 @@ def alpaka_dependency_lines(dependency):
     return ["target_link_libraries(<target> $<TARGET_NAME_IF_EXISTS:" + dependency.replace("/", "") + ALPAKA_SUFFIX + ">)"]
 
 
-# A BuildFile can take a flag away from its own link again, with REM_LDFLAGS,
-# and one flag is ever named: -Wl,--as-needed, by the plugins of PYQUEN and
-# HYDJET. They link Pythia 6, a static library, after CMSSW's Pythia 6
-# interface, a shared one that replaces some of its routines: PYR, the random
-# numbers, which CMSSW draws from the job's engine. A shared library that
-# --as-needed finds no use for at its place on the link line is left out of
-# the link altogether, and the routine then comes out of the static library
-# into the plugin, which every later lookup of PYR finds first: PYQUEN gave
-# the same events whatever the seed. (gen/CMakeLists.txt has the other half.)
+# A BuildFile's own compiler and linker flags, as scram applies them to its
+# products:
+#
+#   CXXFLAGS      go to the compilations. A few are what the code is written
+#                 for: -DUSEHYBRID selects the hybrid algorithm of the
+#                 Phase-2 L1 track finder (L1Trigger/TrackFindingTracklet
+#                 fits with its own chi2 fit and removes duplicates
+#                 differently without), -ffp-contract=off keeps the Kalman
+#                 fitters, compiled -Ofast, from fusing multiplications and
+#                 additions on machines that can, -fopenmp-simd is what
+#                 turns mkFit's "#pragma omp simd" into vector code. Most
+#                 of the rest say how to optimise. Not passed on: -l (a
+#                 library; the link line has it from the tools), -g, -std,
+#                 which is the release's, and the warning options. Those
+#                 are there for scram's -Wall and -Werror=..., which this
+#                 build does not have, and one of them is an error here:
+#                 -Wno-format, with the -Werror=format-security of nixpkgs'
+#                 compiler wrapper.
+#   REM_CXXFLAGS  takes a flag away again, in practice from single files
+#                 (file="..."): -Ofast, which the mkFit core has from the
+#                 ofast-flag tool, from the one source that reads its JSON
+#                 configuration.
+#   REM_LDFLAGS   likewise for the link, and one flag is ever named:
+#                 -Wl,--as-needed, by the plugins of PYQUEN and HYDJET. They
+#                 link Pythia 6, a static library, after CMSSW's Pythia 6
+#                 interface, a shared one that replaces some of its routines:
+#                 PYR, the random numbers, which CMSSW draws from the job's
+#                 engine. A shared library that --as-needed finds no use for
+#                 at its place on the link line is left out of the link
+#                 altogether, and the routine then comes out of the static
+#                 library into the plugin, which every later lookup of PYR
+#                 finds first: PYQUEN gave the same events whatever the
+#                 seed. (gen/CMakeLists.txt has the other half.)
+CXXFLAGS_NOT_PASSED = re.compile(r"^(-l.*|-g.*|-std=.*|-W.*|-w)$")
+
+
 def build_file_flag_lines(elem, root):
     cmake = []
+    cxxflags = [f for f in (elem.get("CXXFLAGS") or "").split() if not CXXFLAGS_NOT_PASSED.match(f)]
+    if cxxflags:
+        cmake += ["target_compile_options(<target> PRIVATE " + " ".join(cxxflags) + ")"]
+    if "-Ofast" in (elem.get("REM_CXXFLAGS") or "").split() and elem.get("file"):
+        files = []
+        for f in elem.get("file").replace(",", " ").split():
+            files += sorted(os.path.relpath(g, root) for g in glob.glob(os.path.join(root, "**", f), recursive=True)
+                            if "/test/" not in g)
+        if files:
+            cmake += ["set_source_files_properties(" + " ".join(files) + " PROPERTIES COMPILE_OPTIONS -fno-fast-math)"]
     if "-Wl,--as-needed" in (elem.get("REM_LDFLAGS") or "").split():
         cmake += ["target_link_options(<target> PRIVATE ${CMSSW_LINK_NO_AS_NEEDED})"]
     return cmake
@@ -237,6 +274,14 @@ def build_file_flag_lines(elem, root):
 def complete_build_file(build_file, default_lib_name=None, in_plugin_dir=False):
     with open(build_file) as f:
         xml = f.read()
+
+    # scram 2, which built the 10_6 era, takes a line that begins with "#" for
+    # a comment (removeCommnet_ in its SCRAM/Plugins/DocParser.pm), and the
+    # BuildFiles of that time switch things off that way: dependencies, whole
+    # libraries, and in Geometry/CommonTopologies the flags "-O3 -ffast-math
+    # -funsafe-loop-optimizations". scram 3 reads a BuildFile as XML and
+    # nothing else, and the BuildFiles of the 20_1 release have no such line.
+    xml = "\n".join(line for line in xml.split("\n") if not line.lstrip().startswith("#"))
 
     # Remove all "iftool" blocks: they guard optional externals (cuda, rocm,
     # ...) that we don't build with.

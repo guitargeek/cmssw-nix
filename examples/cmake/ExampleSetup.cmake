@@ -59,6 +59,32 @@ add_compile_definitions(CMSSW_GIT_HASH="$ENV{CMSSW_VERSION}")
 # made it: code that is compiled without these and has a grammar of its own
 # would make it without the lock the release then takes.
 add_compile_definitions(BOOST_SPIRIT_THREADSAFE PHOENIX_THREADSAFE)
+# The rest of what scram defines for all that is compiled in a release
+# area, the user's code included: boost's assertions off (CMSSW's own stay
+# on), and Eigen without threads of its own and, from the 20_1 era on,
+# without its assertions. (On Linux: the release on macOS is compiled with
+# NDEBUG instead, see gen/CMakeLists.txt.)
+add_compile_definitions(EIGEN_DONT_PARALLELIZE)
+if(NOT APPLE)
+  add_compile_definitions(BOOST_DISABLE_ASSERTS)
+  if(NOT $ENV{CMSSW_VERSION} MATCHES "CMSSW_10_")
+    add_compile_definitions(EIGEN_NO_DEBUG)
+  endif()
+endif()
+# DD4hep's headers take their unit constants from DD4HEP_USE_GEANT4_UNITS,
+# which has to be defined as the library was built (it is, for mm and MeV):
+# code that includes them without it has its lengths wrong by a factor of
+# ten. The examples do not use DD4hep and the dev shell has no headers of
+# it; where a project adds them, take the definition from its configuration.
+find_path(DD4HEP_INCLUDE_DIR NAMES DD4hep/Detector.h)
+if(DD4HEP_INCLUDE_DIR)
+  get_filename_component(_dd4hep_prefix ${DD4HEP_INCLUDE_DIR} DIRECTORY)
+  file(STRINGS ${_dd4hep_prefix}/cmake/DD4hepConfig.cmake _dd4hep_units
+       REGEX "^set *\\( *DD4HEP_USE_GEANT4_UNITS +ON")
+  if(_dd4hep_units)
+    add_compile_definitions(DD4HEP_USE_GEANT4_UNITS=1)
+  endif()
+endif()
 
 include_directories(${CMSSW_BASE}/src)
 link_directories(${CMSSW_BASE}/lib)

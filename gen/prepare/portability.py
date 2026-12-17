@@ -226,6 +226,22 @@ for path, headers in missing_includes.items():
     # (some are only missing in 10_6)
     edit(path, add_includes, required=release_cycle < (11, 0) or path not in includes_10_6_only)
 
+# --- <cassert>, where it used to come with another header (10_6) -----------
+# A release is compiled with its assertions live (gen/CMakeLists.txt), and
+# these call assert() without including the header. Here it would come with
+# boost's <boost/assert.hpp> - which leaves it out when boost's own
+# assertions are turned off, as scram has them and this build does. Put
+# first, not after the last #include as above: in VarProcessor.cc that one is
+# inside an #ifdef.
+if release_cycle < (11, 0):
+    for path in [
+        "cmssw/FWCore/PluginManager/src/PluginFactoryBase.cc",
+        "cmssw/PhysicsTools/MVAComputer/src/VarProcessor.cc",
+        "cmssw/CalibCalorimetry/HcalAlgos/src/HcalDbHardcode.cc",
+    ]:
+        if os.path.exists(path):
+            edit(path, lambda src: re.sub(r"^#include", "#include <cassert>\n#include", src, count=1, flags=re.M))
+
 # --- a persistent std::atomic<int> under libc++ (20_1) ---------------------
 # DetSetVectorNew's Item keeps its data offset in a std::atomic<int>, which
 # is written out (the clusters and digis of every RAW and RECO file). ROOT
